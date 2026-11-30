@@ -74,7 +74,21 @@ function provLeer_(nombre, t) {
   o.forma = /Domiciliaci[oó]n|SEPA|Rebut|Recibo/i.test(t) ? 'domiciliada' : (/Transfer[eè]ncia|Transferencia/i.test(t) ? 'transferencia' : (/Contado|Efectiu|Efectivo|Tarjeta|Targeta/i.test(t) ? 'contado' : ''));
   if (o.total === null) o.revisar.push('sin total');
   if (!o.forma) o.revisar.push('sin forma de pago');
+  // 30/11: en el formato nuevo de Hipersuministros (desde el 28/10) el último importe «EUR» es el IVA, no el total
+  // (el total salía 5,76 veces más pequeño). Lo fiable es lo que se va a cobrar: la suma de los vencimientos.
+  // Si no hay vencimientos con importe, el total es base + 21 % si ese importe aparece; si no, el mayor de los importes.
+  const sumV = Math.round(o.vencimientos.reduce((n, v) => n + (Number(v.importe) || 0), 0) * 100) / 100;
+  if (sumV && (o.total === null || Math.abs(Math.abs(sumV) - Math.abs(o.total)) > 0.01)) {
+    if (o.total !== null && Math.abs(o.total) > 0 && Math.abs(o.total) < Math.abs(sumV) - 0.01) o.totalLeidoAntes = o.total;
+    o.total = sumV;
+  } else if (eur.length && o.base) {
+    const conIva = eur.find(x => Math.abs(Math.abs(x) - Math.abs(o.base) * 1.21) < 0.05);
+    if (conIva !== undefined) o.total = conIva;
+  }
+  if (o.vencimientos.length === 1 && o.total !== null && Math.abs(o.vencimientos[0].importe - o.total) > 0.01) o.revisar.push('el vencimiento no cuadra con el total');
   if (o.abono && o.total > 0) o.total = -o.total;
+  // Número: en los nombres nuevos el número va en la 3.ª parte (…_FV2605794_y.pdf) y la 4.ª es basura
+  if ((!o.numero || o.numero.length < 3) && /^FV\d+/i.test(o.cuenta)) o.numero = o.cuenta;
   const nom = /^\s*([^\n]{3,60}?(?:S\.?L\.?U?|S\.?A\.?)\b)/im.exec(t); o.proveedorNombre = nom ? nom[1].trim() : o.proveedor;
   return o;
 }
