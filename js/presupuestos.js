@@ -48,6 +48,14 @@
 
   // ---------- Catálogo ----------
   let CAT = null;
+  // Descargar el PDF del presupuesto (el de Contasimple) con un nombre claro — Ángel 26/10 y 30/11 (botón en la lista)
+  async function descargarPdf(p, nombre){
+    const r = await llamar("pdfPresupuesto", {id:p.csId, numero:p.numero});
+    const bin = atob(r.base64), u8 = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const a = document.createElement("a"), q = String(nombre || "").replace(/[\\/:*?"<>|]/g, "").trim();
+    a.href = URL.createObjectURL(new Blob([u8], {type:"application/pdf"})); a.download = "Presupuesto " + p.numero + (q ? " - " + q : "") + ".pdf";
+    document.body.appendChild(a); a.click(); a.remove();
+  }
   async function catalogo(forzar){
     if(!CAT || forzar){ CAT = {}; (await D().db.collection("dhs_catalogo").get()).forEach(d => CAT[d.id] = d.data()); }
     return CAT;
@@ -267,7 +275,7 @@
     const fila = p => { const e = ESTADOS[p.estado] || ["",p.estado]; return `<a class="fila fila-pres est-p-${esc(p.estado)}" href="#" data-id="${esc(p.id)}">
       <div class="f-nombre">${esc(p.numero)} <span class="vacio">· ${esc(fch(p.fecha))}${p.creado ? " · por " + esc(quien(p.creado)) : ""}</span></div>
       <div class="f-sub">${esc((p.lineas||[]).map(l => l.concepto).join(", ").slice(0,120))}</div>
-      <div class="f-tags"><b>${eur(tot(p))}</b> <span class="tag est-p-${esc(p.estado)}">${e[0]} ${e[1]}</span>${pagado(p) ? ` <span class="tag est-p-aceptado">💶 pagado ${eur(pagado(p))}</span> <span class="tag ${tot(p) - pagado(p) > 0.01 ? "est-p-pendiente" : "est-p-aceptado"}">${tot(p) - pagado(p) > 0.01 ? "falta " + eur(tot(p) - pagado(p)) : "todo pagado"}</span>` : (p.estado === "parcial" ? ` <span class="vacio">falta ${eur(tot(p) - facturado(p))}</span>` : "")}</div></a>`; };
+      <div class="f-tags"><button type="button" class="btn sec mini-btn bDescL" data-id="${esc(p.id)}" title="Descargar el PDF">⬇️ PDF</button> <b>${eur(tot(p))}</b> <span class="tag est-p-${esc(p.estado)}">${e[0]} ${e[1]}</span>${pagado(p) ? ` <span class="tag est-p-aceptado">💶 pagado ${eur(pagado(p))}</span> <span class="tag ${tot(p) - pagado(p) > 0.01 ? "est-p-pendiente" : "est-p-aceptado"}">${tot(p) - pagado(p) > 0.01 ? "falta " + eur(tot(p) - pagado(p)) : "todo pagado"}</span>` : (p.estado === "parcial" ? ` <span class="vacio">falta ${eur(tot(p) - facturado(p))}</span>` : "")}</div></a>`; };
     const filaF = f => `<tr><td>${esc(f.numero)}</td><td>${esc(fch(f.fecha))}</td><td>${eur(f.total)}</td>
       <td>${(f.pendiente||0) > 0.01 ? `<span class="tag est-p-pendiente">⏳ Falta ${eur(f.pendiente)}</span>${f.devuelto ? ` <span class="tag aviso">devuelto</span>` : ""}${f.enHoja ? ` <span class="tag azul">en la hoja del viernes</span>` : ""}${f.sinCobros ? ` <span class="tag gris">aún no está en cobros</span>` : ""}`
         : `<span class="tag est-p-aceptado">✅ Cobrada${(f.pagos||[]).length && f.pagos[f.pagos.length-1].fecha ? " " + esc(fch(f.pagos[f.pagos.length-1].fecha)) : ""}</span>${f.enBanco ? ` <span class="tag azul">en el banco</span>` : ""}`}</td></tr>`;
@@ -295,6 +303,13 @@
     el.querySelectorAll("[data-ir]").forEach(a => a.onclick = ev => { ev.preventDefault(); const x = el.querySelector("#" + a.dataset.ir); if(x) x.scrollIntoView({behavior:"smooth"}); });
     const bN = el.querySelector("#btnNuevoP"); if(bN) bN.onclick = () => editor(el, comId, com);
     el.querySelectorAll(".fila-pres").forEach(a => a.onclick = ev => { ev.preventDefault(); detalle(el, comId, com, L.find(p => p.id === a.dataset.id)); });
+    el.querySelectorAll(".bDescL").forEach(b => b.onclick = async ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      const p = L.find(x => x.id === b.dataset.id), t0 = b.textContent; b.disabled = true; b.textContent = "⏳ PDF…";
+      try{ await descargarPdf(p, com.nombre); b.textContent = "✅ PDF"; }
+      catch(e){ b.textContent = "⚠️ PDF"; b.title = "No se ha podido: " + (e.message||e); }
+      setTimeout(() => { b.textContent = t0; b.disabled = false; }, 2500);
+    });
   }
 
   // ---------- Nuevo presupuesto ----------
