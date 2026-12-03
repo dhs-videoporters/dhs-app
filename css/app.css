@@ -540,3 +540,5 @@ body.modo-tec #btnVistaTec{display:none}
 .rec-tec .preg-bot{position:sticky;bottom:-14px;background:#fff;padding:10px 0 4px;margin-bottom:-4px}
 .rec-tec .preg-bot .btn{width:100%;font-size:17px;padding:12px}
 .rec-lista li{padding:8px 10px;font-size:14px}
+/* Botones PDF en las listas de presupuestos (3/12) */
+.pdf-bots{display:inline-flex;gap:4px;margin-right:6px;vertical-align:middle}.pdf-bots .mini-btn{padding:3px 8px;font-size:13px}

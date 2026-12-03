@@ -49,12 +49,47 @@
   // ---------- Catálogo ----------
   let CAT = null;
   // Descargar el PDF del presupuesto (el de Contasimple) con un nombre claro — Ángel 26/10 y 30/11 (botón en la lista)
-  async function descargarPdf(p, nombre){
+  const PDFS = {};   // PDF ya pedidos (para no pedirlo dos veces seguidas; caduca a los 2 min por si se edita)
+  async function pdfBlob(p){
+    const c = PDFS[p.id]; if(c && Date.now() - c.t < 120000) return c.b;
     const r = await llamar("pdfPresupuesto", {id:p.csId, numero:p.numero});
     const bin = atob(r.base64), u8 = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    const a = document.createElement("a"), q = String(nombre || "").replace(/[\\/:*?"<>|]/g, "").trim();
-    a.href = URL.createObjectURL(new Blob([u8], {type:"application/pdf"})); a.download = "Presupuesto " + p.numero + (q ? " - " + q : "") + ".pdf";
+    const b = new Blob([u8], {type:"application/pdf"}); PDFS[p.id] = {b, t:Date.now()}; return b;
+  }
+  const nombrePdf = (p, nombre) => { const q = String(nombre || "").replace(/[\\/:*?"<>|]/g, "").trim(); return "Presupuesto " + p.numero + (q ? " - " + q : "") + ".pdf"; };
+  async function descargarPdf(p, nombre){
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await pdfBlob(p)); a.download = nombrePdf(p, nombre);
     document.body.appendChild(a); a.click(); a.remove();
+  }
+  // Imprimir (Ángel 3/12): abre el diálogo de impresión directamente; si el navegador no deja (iPhone), lo abre para imprimir desde ahí
+  async function imprimirPdf(p){
+    const u = URL.createObjectURL(await pdfBlob(p)), mov = /iPhone|iPad|Android/i.test(navigator.userAgent);
+    if(mov){ window.open(u, "_blank"); return; }
+    const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0"; f.src = u;
+    f.onload = () => { try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ window.open(u, "_blank"); } setTimeout(() => f.remove(), 60000); };
+    document.body.appendChild(f);
+  }
+  // Compartir (móvil: WhatsApp, correo…); en el ordenador, si no se puede, se descarga
+  const puedeCompartir = () => { try{ return !!(navigator.canShare && navigator.canShare({files:[new File([""], "a.pdf", {type:"application/pdf"})]})); }catch(e){ return false; } };
+  async function compartirPdf(p, nombre){
+    const f = new File([await pdfBlob(p)], nombrePdf(p, nombre), {type:"application/pdf"});
+    if(navigator.canShare && navigator.canShare({files:[f]})) return navigator.share({files:[f], title:"Presupuesto " + p.numero});
+    return descargarPdf(p, nombre);
+  }
+  // Botones PDF en las listas (comunidad y Presupuestos): descargar, imprimir y compartir — sin abrir el presupuesto
+  const botonesPdf = p => !p.csId ? "" : `<span class="pdf-bots"><button type="button" class="btn sec mini-btn bPdfL" data-a="d" data-id="${esc(p.id)}" title="Descargar el PDF">⬇️ PDF</button><button type="button" class="btn sec mini-btn bPdfL" data-a="i" data-id="${esc(p.id)}" title="Imprimir">🖨️</button>${puedeCompartir() ? `<button type="button" class="btn sec mini-btn bPdfL" data-a="c" data-id="${esc(p.id)}" title="Enviar (WhatsApp, correo…)">📤</button>` : ""}</span> `;
+  function activarBotonesPdf(root, L, nombreDe){
+    root.querySelectorAll(".bPdfL").forEach(b => b.onclick = async ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      const p = L.find(x => x.id === b.dataset.id), t0 = b.textContent; b.disabled = true; b.textContent = "⏳";
+      try{
+        if(b.dataset.a === "d") await descargarPdf(p, nombreDe(p));
+        else if(b.dataset.a === "i") await imprimirPdf(p);
+        else await compartirPdf(p, nombreDe(p));
+        b.textContent = "✅";
+      }catch(e){ if(e && e.name === "AbortError") b.textContent = t0; else { b.textContent = "⚠️"; b.title = "No se ha podido: " + (e.message||e); } }
+      setTimeout(() => { b.textContent = t0; b.disabled = false; }, 2000);
+    });
   }
   async function catalogo(forzar){
     if(!CAT || forzar){ CAT = {}; (await D().db.collection("dhs_catalogo").get()).forEach(d => CAT[d.id] = d.data()); }
@@ -275,7 +310,7 @@
     const fila = p => { const e = ESTADOS[p.estado] || ["",p.estado]; return `<a class="fila fila-pres est-p-${esc(p.estado)}" href="#" data-id="${esc(p.id)}">
       <div class="f-nombre">${esc(p.numero)} <span class="vacio">· ${esc(fch(p.fecha))}${p.creado ? " · por " + esc(quien(p.creado)) : ""}</span></div>
       <div class="f-sub">${esc((p.lineas||[]).map(l => l.concepto).join(", ").slice(0,120))}</div>
-      <div class="f-tags"><button type="button" class="btn sec mini-btn bDescL" data-id="${esc(p.id)}" title="Descargar el PDF">⬇️ PDF</button> <b>${eur(tot(p))}</b> <span class="tag est-p-${esc(p.estado)}">${e[0]} ${e[1]}</span>${pagado(p) ? ` <span class="tag est-p-aceptado">💶 pagado ${eur(pagado(p))}</span> <span class="tag ${tot(p) - pagado(p) > 0.01 ? "est-p-pendiente" : "est-p-aceptado"}">${tot(p) - pagado(p) > 0.01 ? "falta " + eur(tot(p) - pagado(p)) : "todo pagado"}</span>` : (p.estado === "parcial" ? ` <span class="vacio">falta ${eur(tot(p) - facturado(p))}</span>` : "")}</div></a>`; };
+      <div class="f-tags">${botonesPdf(p)}<b>${eur(tot(p))}</b> <span class="tag est-p-${esc(p.estado)}">${e[0]} ${e[1]}</span>${pagado(p) ? ` <span class="tag est-p-aceptado">💶 pagado ${eur(pagado(p))}</span> <span class="tag ${tot(p) - pagado(p) > 0.01 ? "est-p-pendiente" : "est-p-aceptado"}">${tot(p) - pagado(p) > 0.01 ? "falta " + eur(tot(p) - pagado(p)) : "todo pagado"}</span>` : (p.estado === "parcial" ? ` <span class="vacio">falta ${eur(tot(p) - facturado(p))}</span>` : "")}</div></a>`; };
     const filaF = f => `<tr><td>${esc(f.numero)}</td><td>${esc(fch(f.fecha))}</td><td>${eur(f.total)}</td>
       <td>${(f.pendiente||0) > 0.01 ? `<span class="tag est-p-pendiente">⏳ Falta ${eur(f.pendiente)}</span>${f.devuelto ? ` <span class="tag aviso">devuelto</span>` : ""}${f.enHoja ? ` <span class="tag azul">en la hoja del viernes</span>` : ""}${f.sinCobros ? ` <span class="tag gris">aún no está en cobros</span>` : ""}`
         : `<span class="tag est-p-aceptado">✅ Cobrada${(f.pagos||[]).length && f.pagos[f.pagos.length-1].fecha ? " " + esc(fch(f.pagos[f.pagos.length-1].fecha)) : ""}</span>${f.enBanco ? ` <span class="tag azul">en el banco</span>` : ""}`}</td></tr>`;
@@ -303,13 +338,7 @@
     el.querySelectorAll("[data-ir]").forEach(a => a.onclick = ev => { ev.preventDefault(); const x = el.querySelector("#" + a.dataset.ir); if(x) x.scrollIntoView({behavior:"smooth"}); });
     const bN = el.querySelector("#btnNuevoP"); if(bN) bN.onclick = () => editor(el, comId, com);
     el.querySelectorAll(".fila-pres").forEach(a => a.onclick = ev => { ev.preventDefault(); detalle(el, comId, com, L.find(p => p.id === a.dataset.id)); });
-    el.querySelectorAll(".bDescL").forEach(b => b.onclick = async ev => {
-      ev.preventDefault(); ev.stopPropagation();
-      const p = L.find(x => x.id === b.dataset.id), t0 = b.textContent; b.disabled = true; b.textContent = "⏳ PDF…";
-      try{ await descargarPdf(p, com.nombre); b.textContent = "✅ PDF"; }
-      catch(e){ b.textContent = "⚠️ PDF"; b.title = "No se ha podido: " + (e.message||e); }
-      setTimeout(() => { b.textContent = t0; b.disabled = false; }, 2500);
-    });
+    activarBotonesPdf(el, L, () => com.nombre);
   }
 
   // ---------- Nuevo presupuesto ----------
@@ -517,6 +546,7 @@
       <div class="botones-pres">
         <button class="btn sec" id="bPdf">📄 Ver PDF</button>
         <button class="btn sec" id="bDescPdf">⬇️ Descargar PDF</button>
+        <button class="btn sec" id="bImpPdf">🖨️ Imprimir</button>
         ${edita ? `<button class="btn sec" id="bEnviar">📧 Enviar por correo</button>` : ""}
         ${edita && (!comId || !p.clienteId) ? `<button class="btn" id="bAsociar">🔗 ${!comId ? "Asociar a una ficha" : "Unir al cliente de Contasimple"}</button>` : ""}
         ${edita && ["pendiente","enviado"].includes(p.estado) ? `<button class="btn btn-ok" id="bAcepta">✅ Aceptado</button><button class="btn sec" id="bRechaza">✖️ Rechazado</button>` : ""}
@@ -569,6 +599,7 @@
       return new Blob([u8], {type:"application/pdf"});
     };
     // Descargar el PDF (el mismo de Contasimple) para mandarlo por el WhatsApp de cada uno
+    el.querySelector("#bImpPdf").onclick = async () => { m("Preparando para imprimir…"); try{ await imprimirPdf(p); m(""); }catch(e){ m("No se ha podido: " + (e.message||e)); } };
     el.querySelector("#bDescPdf").onclick = async () => {
       m("Pidiendo el PDF a Contasimple…");
       try{
@@ -779,8 +810,9 @@
       el.querySelector("#listaG").innerHTML = V.map(p => { const e = ESTADOS[p.estado] || ["",p.estado]; return `<a class="fila fila-pres est-p-${esc(p.estado)}" href="#" data-id="${esc(p.id)}">
         <div class="f-nombre">${esc(p.numero)} · ${esc(p.comunidadId && C.coms[p.comunidadId] ? C.coms[p.comunidadId].nombre : (p.nombre || "Particular"))} <span class="vacio">· ${p.fecha ? esc(new Date(p.fecha + "T12:00").toLocaleDateString("es-ES")) : ""}${p.creado ? " · por " + esc(quien(p.creado)) : ""}</span></div>
         <div class="f-sub">${!p.comunidadId ? `⚡ ${p.telefono ? "📞 " + esc(p.telefono) + " · " : ""}` : ""}${esc((p.lineas||[]).map(l => l.concepto).join(", ").slice(0,110))}</div>
-        <div class="f-tags"><b>${eur(p.totales && p.totales.total)}</b> <span class="tag est-p-${esc(p.estado)}">${e[0]} ${e[1]}</span></div></a>`; }).join("") || `<p class="vacio">Nada con este filtro.</p>`;
+        <div class="f-tags">${botonesPdf(p)}<b>${eur(p.totales && p.totales.total)}</b> <span class="tag est-p-${esc(p.estado)}">${e[0]} ${e[1]}</span></div></a>`; }).join("") || `<p class="vacio">Nada con este filtro.</p>`;
       el.querySelector("#cuentaG").textContent = V.length + " presupuesto" + (V.length === 1 ? "" : "s") + " · " + eur(r2(V.reduce((n,p) => n + ((p.totales && p.totales.total) || 0), 0)));
+      activarBotonesPdf(el.querySelector("#listaG"), L, p => p.comunidadId && C.coms[p.comunidadId] ? C.coms[p.comunidadId].nombre : (p.nombre || "Particular"));
       el.querySelectorAll("#listaG .fila-pres").forEach(a => a.onclick = ev => {
         ev.preventDefault(); const p = L.find(x => x.id === a.dataset.id);
         const cid = p.comunidadId && C.coms[p.comunidadId] ? p.comunidadId : null;
