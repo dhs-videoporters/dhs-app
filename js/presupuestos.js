@@ -77,11 +77,13 @@
     return descargarPdf(p, nombre);
   }
   // Botones PDF en las listas (comunidad y Presupuestos): descargar, imprimir y compartir — sin abrir el presupuesto
-  const botonesPdf = p => !p.csId ? "" : `<span class="pdf-bots"><button type="button" class="btn sec mini-btn bPdfL" data-a="d" data-id="${esc(p.id)}" title="Descargar el PDF">⬇️ PDF</button><button type="button" class="btn sec mini-btn bPdfL" data-a="i" data-id="${esc(p.id)}" title="Imprimir">🖨️</button>${puedeCompartir() ? `<button type="button" class="btn sec mini-btn bPdfL" data-a="c" data-id="${esc(p.id)}" title="Enviar (WhatsApp, correo…)">📤</button>` : ""}</span> `;
-  function activarBotonesPdf(root, L, nombreDe){
+  const botonesPdf = p => !p.csId ? "" : `<span class="pdf-bots"><button type="button" class="btn sec mini-btn bPdfL" data-a="d" data-id="${esc(p.id)}" title="Descargar el PDF">⬇️ PDF</button><button type="button" class="btn sec mini-btn bPdfL" data-a="i" data-id="${esc(p.id)}" title="Imprimir">🖨️</button>${!(p.facturas||[]).length && p.estado !== "facturado" ? `<button type="button" class="btn sec mini-btn bPdfL" data-a="e" data-id="${esc(p.id)}" title="Editar (mismo número)">✏️</button>` : ""}</span> `;
+  function activarBotonesPdf(root, L, nombreDe, editar){
     root.querySelectorAll(".bPdfL").forEach(b => b.onclick = async ev => {
       ev.preventDefault(); ev.stopPropagation();
-      const p = L.find(x => x.id === b.dataset.id), t0 = b.textContent; b.disabled = true; b.textContent = "⏳";
+      const p = L.find(x => x.id === b.dataset.id), t0 = b.textContent;
+      if(b.dataset.a === "e") return editar(p);   // Editar (Ángel 3/12, en vez de «Enviar»)
+      b.disabled = true; b.textContent = "⏳";
       try{
         if(b.dataset.a === "d") await descargarPdf(p, nombreDe(p));
         else if(b.dataset.a === "i") await imprimirPdf(p);
@@ -338,7 +340,7 @@
     el.querySelectorAll("[data-ir]").forEach(a => a.onclick = ev => { ev.preventDefault(); const x = el.querySelector("#" + a.dataset.ir); if(x) x.scrollIntoView({behavior:"smooth"}); });
     const bN = el.querySelector("#btnNuevoP"); if(bN) bN.onclick = () => editor(el, comId, com);
     el.querySelectorAll(".fila-pres").forEach(a => a.onclick = ev => { ev.preventDefault(); detalle(el, comId, com, L.find(p => p.id === a.dataset.id)); });
-    activarBotonesPdf(el, L, () => com.nombre);
+    activarBotonesPdf(el, L, () => com.nombre, p => editor(el, comId, com, () => pestana(el, comId, com), {modo:"editar", p}));
   }
 
   // ---------- Nuevo presupuesto ----------
@@ -482,6 +484,7 @@
           const antes = eur((P0.totales||{}).total || 0);
           await db.collection("dhs_presupuestos").doc(String(P0.id)).update({lineas:L, totales:r.totales, notas, editadoEl:new Date().toISOString().slice(0,10), modificado:{por:yo, en}});
           Object.assign(P0, {lineas:L, totales:r.totales, notas});
+          delete PDFS[P0.id];   // el PDF ha cambiado
           await db.collection("dhs_registro").add({por:yo, en, accion:"presupuesto " + P0.numero + " editado (" + antes + " → " + eur(r.totales.total) + ")", coleccion:"dhs_presupuestos", docId:String(P0.id), nombre:com.nombre || P0.nombre || ""});
           if(r.aviso) await DHS_PREGUNTA("Guardado. Aviso: " + r.aviso, "Vale", "Cerrar");
           vuelve();
@@ -812,7 +815,10 @@
         <div class="f-sub">${!p.comunidadId ? `⚡ ${p.telefono ? "📞 " + esc(p.telefono) + " · " : ""}` : ""}${esc((p.lineas||[]).map(l => l.concepto).join(", ").slice(0,110))}</div>
         <div class="f-tags">${botonesPdf(p)}<b>${eur(p.totales && p.totales.total)}</b> <span class="tag est-p-${esc(p.estado)}">${e[0]} ${e[1]}</span></div></a>`; }).join("") || `<p class="vacio">Nada con este filtro.</p>`;
       el.querySelector("#cuentaG").textContent = V.length + " presupuesto" + (V.length === 1 ? "" : "s") + " · " + eur(r2(V.reduce((n,p) => n + ((p.totales && p.totales.total) || 0), 0)));
-      activarBotonesPdf(el.querySelector("#listaG"), L, p => p.comunidadId && C.coms[p.comunidadId] ? C.coms[p.comunidadId].nombre : (p.nombre || "Particular"));
+      activarBotonesPdf(el.querySelector("#listaG"), L, p => p.comunidadId && C.coms[p.comunidadId] ? C.coms[p.comunidadId].nombre : (p.nombre || "Particular"), p => {
+        const cid = p.comunidadId && C.coms[p.comunidadId] ? p.comunidadId : null;
+        editor(el.querySelector(".panel"), cid, cid ? C.coms[cid] : {nombre:p.nombre || "Particular", telefono:p.telefono || ""}, () => vistaGeneral(el), {modo:"editar", p});
+      });
       el.querySelectorAll("#listaG .fila-pres").forEach(a => a.onclick = ev => {
         ev.preventDefault(); const p = L.find(x => x.id === a.dataset.id);
         const cid = p.comunidadId && C.coms[p.comunidadId] ? p.comunidadId : null;
