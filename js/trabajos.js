@@ -663,7 +663,8 @@
           ${t.importado ? dato("Viene de Interph", "Nº " + esc(t.importado.id) + " · " + esc(t.importado.estadoInterph || "") + (t.tecnicoInterph ? " · técnico: " + esc(t.tecnicoInterph) : "") + (t.importePresupuesto ? " · presupuestado " + Number(t.importePresupuesto).toLocaleString("es-ES", {style:"currency", currency:"EUR"}) + (t.refPresupuesto ? " (" + esc(t.refPresupuesto) + ")" : "") : "") + (t.fechaAviso ? " · aviso " + esc(fmtFecha(t.fechaAviso)) : "")) : ""}
           ${dato("Prioridad", todo && !CERRADOS.includes(t.estado) ? `<select id="selPrio">${ORDEN_PRIOR.map(k => `<option value="${k}" ${k===(t.urgencia === "urgente" ? "urgente" : "normal")?"selected":""}>${PRIOR[k][0]} ${PRIOR[k][1]}</option>`).join("")}</select>` : pr[0] + " " + pr[1])}
           <p style="white-space:pre-wrap;margin-top:8px">${esc(t.descripcion)}</p></div>
-        <div class="bloque"><h3>Contacto</h3>
+        <div class="bloque"><h3>Contacto${todo || S.puede("trabajos","editar") ? ` <button type="button" class="btn sec mini-btn" id="btnEditDatos" title="Corregir contacto y descripción">✏️ Editar</button>` : ""}</h3>
+          <div id="cajaEditDatos" class="oculto"></div>
           ${dato("Avisa", esc(avisaTxt(t)))}${dato("Teléfono", t.avisa && t.avisa.telefono ? `<a href="tel:${esc(t.avisa.telefono)}">${esc(t.avisa.telefono)}</a>` : "")}
           ${!t.comunidadId ? dato("Teléfono cliente", t.telefono ? `<a href="tel:${esc(t.telefono)}">${esc(t.telefono)}</a>` : "") + dato("Correo", esc(t.email)) : ""}</div>
         <div class="bloque"><h3>Cita</h3>
@@ -815,6 +816,44 @@
       }catch(e){ sEF.value = t.encargo || ""; alert("No se ha podido cambiar (" + (e.code||e) + ")."); }
     };
     // Prioridad desde la ficha
+    // Corregir datos de la intervención ya creada: quién avisa, piso, teléfono, descripción (y teléfono/correo del particular) — Ángel 3/12
+    const bEd = el.querySelector("#btnEditDatos");
+    if(bEd) bEd.onclick = () => {
+      const c = el.querySelector("#cajaEditDatos"), a = t.avisa || {};
+      if(!c.classList.contains("oculto")){ c.classList.add("oculto"); return; }
+      c.classList.remove("oculto");
+      c.innerHTML = `<div class="bloque" style="background:#f8fafc;margin:6px 0 10px">
+        <label class="campo"><span>Quién avisa</span><input id="edNom" value="${esc(a.nombre || "")}"></label>
+        <label class="campo"><span>Piso</span><input id="edPiso" value="${esc(a.piso || "")}"></label>
+        <label class="campo"><span>Teléfono</span><input id="edTel" inputmode="tel" value="${esc(a.telefono || "")}"></label>
+        ${!t.comunidadId ? `<label class="campo"><span>Teléfono cliente</span><input id="edTelC" inputmode="tel" value="${esc(t.telefono || "")}"></label>
+        <label class="campo"><span>Correo</span><input id="edMail" inputmode="email" value="${esc(t.email || "")}"></label>` : ""}
+        <label class="campo"><span>Descripción</span><textarea id="edDesc" rows="3">${esc(t.descripcion || "")}</textarea></label>
+        <p><button type="button" class="btn" id="edOk">Guardar</button> <button type="button" class="btn sec" id="edNo">Cancelar</button> <span class="vacio" id="edMsg"></span></p></div>`;
+      c.querySelector("#edNo").onclick = () => c.classList.add("oculto");
+      c.querySelector("#edOk").onclick = async () => {
+        const v = q => { const x = c.querySelector(q); return x ? x.value.trim() : null; };
+        const nuevo = {nombre:v("#edNom"), piso:v("#edPiso"), telefono:v("#edTel")}, cambio = {}, txt = [];
+        const dif = (et, antes, ahora) => { if((antes || "") !== (ahora || "")) txt.push(et + ": " + (antes || "—") + " → " + (ahora || "—")); };
+        dif("Avisa", a.nombre, nuevo.nombre); dif("Piso", a.piso, nuevo.piso); dif("Teléfono", a.telefono, nuevo.telefono);
+        if(txt.length) cambio.avisa = {...a, ...nuevo};
+        if(!t.comunidadId){
+          const tc = v("#edTelC"), em = v("#edMail");
+          if((t.telefono || "") !== tc){ dif("Teléfono cliente", t.telefono, tc); cambio.telefono = tc; }
+          if((t.email || "") !== em){ dif("Correo", t.email, em); cambio.email = em; }
+        }
+        const de = v("#edDesc");
+        if(!de) return c.querySelector("#edMsg").textContent = "La descripción no puede quedar vacía.";
+        if(de !== (t.descripcion || "")){ cambio.descripcion = de; txt.push("Descripción corregida"); }
+        if(!txt.length){ c.classList.add("oculto"); return; }
+        try{
+          await ref.update({...cambio, modificado:firma()});
+          await nota({tipo:"cambio", texto:"Datos corregidos · " + txt.join(" · ")});
+          await registro("datos corregidos: " + txt.join(" · "));
+          ficha(el, id);
+        }catch(e){ c.querySelector("#edMsg").textContent = "No se ha podido guardar (" + (e.code||e) + ")."; }
+      };
+    };
     const sp = el.querySelector("#selPrio");
     if(sp) sp.onchange = async () => {
       const ant = t.urgencia === "urgente" ? "urgente" : "normal", nuevo = sp.value;
