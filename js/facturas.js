@@ -284,7 +284,7 @@
     const meses = []; for(let i = 0; i < 18; i++){ const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); meses.push(d.toLocaleDateString("sv-SE").slice(0,7)); }
     if(!meses.includes(mesSel)) meses.unshift(mesSel);
     el.innerHTML = `<div class="panel">
-      <div class="cab-lista"><h2>🧾 Facturas</h2><span>${edita ? `<button class="btn" id="fvNueva">+ Nueva factura</button> ` : ""}<button class="btn sec" id="fvMes">📦 Facturas del mes</button> ${edita ? `<button class="btn sec" id="fvEmp">⚙️ Datos de la empresa</button>` : ""}</span></div>
+      <div class="cab-lista"><h2>🧾 Facturas</h2><span>${edita ? `<button class="btn" id="fvNueva">+ Nueva factura</button> ` : ""}<button class="btn sec" id="fvMes">📦 Facturas del mes</button> ${edita && window.DHS_REM ? `<button class="btn sec" id="fvRem">🏦 Remesa de recibos</button> ` : ""}${edita ? `<button class="btn sec" id="fvEmp">⚙️ Datos de la empresa</button>` : ""}</span></div>
       <div class="fi-barra" style="margin:8px 0"><select id="fvSelMes">${meses.map(x => `<option value="${x}" ${x === mesSel ? "selected" : ""}>${new Date(x + "-15").toLocaleDateString("es-ES", {month:"long", year:"numeric"})}</option>`).join("")}</select>
         <input id="fvQ" placeholder="Buscar número, cliente, NIF…" value="${esc(filtro)}" style="flex:1;min-width:180px"></div>
       <p><b>${L.length}</b> factura${L.length === 1 ? "" : "s"} · base ${eur(sum("base"))} · IVA ${eur(sum("cuota"))} · <b>total ${eur(sum("total"))}</b>${pend ? ` · <span class="tag aviso">sin cobrar ${eur(pend)}</span>` : ""}</p>
@@ -299,6 +299,7 @@
     q("#fvQ").onchange = e => { filtro = e.target.value; vista(el); };
     if(q("#fvNueva")) q("#fvNueva").onclick = () => editor(el, {}, () => vista(el));
     if(q("#fvEmp")) q("#fvEmp").onclick = () => datosEmpresa(el, () => vista(el));
+    if(q("#fvRem")) q("#fvRem").onclick = () => window.DHS_REM.vista(el, () => vista(el));
     el.querySelectorAll(".fvPdf").forEach(b => b.onclick = async () => { b.disabled = true; try{ await descargar(de(b)); }catch(e){ m("No se ha podido hacer el PDF: " + (e.message||e)); } b.disabled = false; });
     el.querySelectorAll(".fvRect").forEach(b => b.onclick = () => { const f = de(b);
       editor(el, {rectifica:f, cliente:f.cliente, comunidadId:f.comunidadId, forma:f.forma, referencia:"Rectifica la factura " + f.numero,

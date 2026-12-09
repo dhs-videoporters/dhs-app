@@ -183,6 +183,13 @@ service cloud.firestore {
     }
 
     // ---------- Numeración (2026-0001, P2026-0001) ----------
+    // ---------- Remesas de recibos SEPA (Ángel 09/12/2026): se guardan al preparar el fichero; no se cambian ni se borran ----------
+    match /dhs_remesas/{id} {
+      allow read: if puede('cobros', 1);
+      allow create: if puede('cobros', 2) && firmaBien() && request.resource.data.id == id;
+      allow update, delete: if false;
+    }
+
     match /dhs_contadores/{id} {
       allow read: if esUsuario();
       allow create: if esUsuario() && request.resource.data.valor == 1;
