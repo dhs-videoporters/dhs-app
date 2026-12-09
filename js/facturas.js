@@ -47,66 +47,95 @@
   let LOGO = null;
   async function logo(){
     if(LOGO !== null) return LOGO;
-    try{ const b = await (await fetch(document.querySelector(".marca img, img[alt='DHS Videoporters']").src)).blob();
+    try{ const src = document.querySelector(".marca img, img[alt='DHS Videoporters']").src.replace(/logo\.png.*$/, "icono-512.png");
+      const b = await (await fetch(src)).blob();
       LOGO = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); }catch(e){ LOGO = ""; }
     return LOGO;
   }
 
-  // ---------- PDF de una factura ----------
+  // ---------- PDF de una factura (diseño 9/12: banda azul con el logo, ficha del cliente, tabla y total destacados) ----------
+  const AZUL = [30, 42, 69], AZUL2 = [47, 111, 214], GRIS = [244, 246, 249], GRIS_T = [107, 119, 133];
   async function pdf(f){
     const J = await jsPDF(), E = await empresa(), img = await logo();
-    const doc = new J({unit:"mm", format:"a4"}), W = 210, M = 15;
+    const doc = new J({unit:"mm", format:"a4"}), W = 210, H = 297, M = 16;
     const t = (x, y, s, o) => doc.text(String(s ?? ""), x, y, o || {});
-    let y = 15;
-    if(img){ try{ doc.addImage(img, "PNG", M, y, 34, 17); }catch(e){} }
-    doc.setFont("helvetica", "bold"); doc.setFontSize(18);
-    t(W - M, y + 6, f.serie === "R" ? "FACTURA RECTIFICATIVA" : "FACTURA", {align:"right"});
-    doc.setFontSize(11); t(W - M, y + 13, "Nº " + f.numero, {align:"right"});
-    doc.setFont("helvetica", "normal"); doc.setFontSize(10); t(W - M, y + 19, "Fecha: " + fch(f.fecha), {align:"right"});
-    y = 42;
-    // Emisor y cliente
-    doc.setFont("helvetica", "bold"); doc.setFontSize(9); t(M, y, "EMISOR"); t(110, y, "CLIENTE");
-    doc.setFont("helvetica", "normal"); doc.setFontSize(10);
-    const emi = [E.nombre, "NIF: " + (E.nif || ""), E.direccion, [E.cp, E.poblacion].filter(Boolean).join(" ") + (E.provincia ? " (" + E.provincia + ")" : ""), [E.telefono, E.email].filter(Boolean).join(" · ")].filter(x => x && x.trim() && x !== "NIF: ");
-    const c = f.cliente || {};
-    const cli = [c.nombre, "NIF: " + (c.nif || ""), c.direccion, [c.cp, c.poblacion].filter(Boolean).join(" ")].filter(x => x && x.trim() && x !== "NIF: ");
-    emi.forEach((s, i) => t(M, y + 6 + i * 5, s)); cli.forEach((s, i) => doc.text(doc.splitTextToSize(s, 85), 110, y + 6 + i * 5));
-    y += 8 + Math.max(emi.length, cli.length) * 5 + 4;
-    if(f.serie === "R" && f.rectifica){
-      doc.setFontSize(9); doc.text(doc.splitTextToSize("Rectifica la factura " + f.rectifica.numero + " de " + fch(f.rectifica.fecha) + ". Motivo: " + (f.rectifica.motivo || ""), W - 2*M), M, y); y += 10;
-    }
-    if(f.referencia){ doc.setFontSize(9); t(M, y, f.referencia); y += 6; }
-    // Líneas
-    const cols = [[M, "Concepto"], [118, "Cant."], [136, "Precio"], [156, "Dto."], [170, "IVA"], [W - M, "Importe"]];
-    doc.setFillColor(31, 58, 95); doc.rect(M, y - 4.5, W - 2*M, 7, "F"); doc.setTextColor(255); doc.setFont("helvetica", "bold"); doc.setFontSize(9);
-    cols.forEach(([x, s], i) => t(x + (i ? 0 : 2), y, s, i === cols.length - 1 ? {align:"right"} : {}));
-    doc.setTextColor(0); doc.setFont("helvetica", "normal"); y += 8;
     const n2 = x => (Number(x)||0).toLocaleString("es-ES", {minimumFractionDigits:2, maximumFractionDigits:2});
-    for(const l of f.lineas){
-      const lin = doc.splitTextToSize(String(l.concepto || ""), 98);
-      if(y + lin.length * 4.5 > 250){ doc.addPage(); y = 20; }
-      doc.text(lin, M + 2, y);
-      t(118, y, n2(l.cantidad).replace(/,00$/, "")); t(136, y, n2(l.precio)); t(156, y, num(l.descuento) ? n2(l.descuento) + "%" : ""); t(170, y, (l.iva ?? 21) + "%");
-      t(W - M, y, n2(num(l.cantidad) * num(l.precio) * (1 - num(l.descuento)/100)), {align:"right"});
-      y += lin.length * 4.5 + 2; doc.setDrawColor(225); doc.line(M, y - 3, W - M, y - 3);
+    const fuente = (st, tam, col) => { doc.setFont("helvetica", st); doc.setFontSize(tam); doc.setTextColor(...(col || [33, 37, 41])); };
+    const rect = f.serie === "R";
+    // Banda superior
+    doc.setFillColor(...AZUL); doc.rect(0, 0, W, 44, "F");
+    doc.setFillColor(...AZUL2); doc.rect(0, 44, W, 1.2, "F");
+    if(img){ try{ doc.addImage(img, "PNG", M, 7, 30, 30); }catch(e){} }
+    fuente("bold", 13, [255,255,255]); t(M + 36, 15, E.nombre || "");
+    fuente("normal", 8.5, [210, 218, 230]);
+    [ "NIF " + (E.nif || ""), E.direccion, [E.cp, E.poblacion].filter(Boolean).join(" ") + (E.provincia ? " (" + E.provincia + ")" : ""), [E.telefono, E.email].filter(Boolean).join("  ·  ")]
+      .filter(x => x && x.trim() && x.trim() !== "NIF").forEach((s, i) => t(M + 36, 21 + i * 4.3, s));
+    fuente("bold", rect ? 15 : 22, [255,255,255]); t(W - M, 17, rect ? "FACTURA RECTIFICATIVA" : "FACTURA", {align:"right"});
+    fuente("normal", 9, [210, 218, 230]); t(W - M, 25, "Número", {align:"right"});
+    fuente("bold", 12, [255,255,255]); t(W - M, 31, f.numero, {align:"right"});
+    fuente("normal", 9, [210, 218, 230]); t(W - M, 38, "Fecha  " + fch(f.fecha), {align:"right"});
+    // Cliente (ficha) y datos de pago
+    let y = 54;
+    const c = f.cliente || {};
+    doc.setFillColor(...GRIS); doc.roundedRect(M, y, 104, 30, 2, 2, "F"); doc.setFillColor(...AZUL2); doc.rect(M, y, 1.4, 30, "F");
+    fuente("bold", 7.5, GRIS_T); t(M + 5, y + 6, "FACTURAR A");
+    fuente("bold", 11); doc.text(doc.splitTextToSize(c.nombre || "", 94), M + 5, y + 12);
+    fuente("normal", 9); t(M + 5, y + 18, "NIF " + (c.nif || ""));
+    doc.text(doc.splitTextToSize([c.direccion, [c.cp, c.poblacion].filter(Boolean).join(" ")].filter(Boolean).join(" · "), 94), M + 5, y + 23);
+    const x2 = M + 110, w2 = W - M - x2;
+    doc.setFillColor(...GRIS); doc.roundedRect(x2, y, w2, 30, 2, 2, "F");
+    const meta = [["Forma de pago", FORMAS_PDF[f.forma] || ""], f.referencia ? ["Referencia", f.referencia] : null, ["Estado", f.cobrada ? "Cobrada" : "Pendiente de pago"]].filter(Boolean);
+    meta.forEach(([k, v], i) => { fuente("bold", 7.5, GRIS_T); t(x2 + 5, y + 6 + i * 8.5, k.toUpperCase()); fuente("normal", 9.5); t(x2 + 5, y + 10.5 + i * 8.5, doc.splitTextToSize(String(v), w2 - 9)[0]); });
+    y += 38;
+    if(rect && f.rectifica){
+      doc.setFillColor(255, 243, 224); doc.roundedRect(M, y - 4, W - 2*M, 11, 2, 2, "F");
+      fuente("normal", 8.5, [140, 70, 0]); doc.text(doc.splitTextToSize("Rectifica la factura " + f.rectifica.numero + " de " + fch(f.rectifica.fecha) + ". Motivo: " + (f.rectifica.motivo || ""), W - 2*M - 6), M + 3, y + 2.5); y += 13;
     }
-    // Totales
-    y += 4; if(y > 235){ doc.addPage(); y = 20; }
-    const T = f.totales; let ty = y;
-    const fila = (a, b, neg) => { doc.setFont("helvetica", neg ? "bold" : "normal"); t(150, ty, a, {align:"right"}); t(W - M, ty, b, {align:"right"}); ty += 6; };
+    // Tabla de líneas
+    const X = {c:M + 3, q:122, p:142, d:158, i:170, t:W - M - 3};
+    const cab = () => { doc.setFillColor(...AZUL); doc.rect(M, y - 5, W - 2*M, 8, "F"); fuente("bold", 8.5, [255,255,255]);
+      t(X.c, y, "CONCEPTO"); t(X.q, y, "CANT.", {align:"right"}); t(X.p, y, "PRECIO", {align:"right"}); t(X.d, y, "DTO.", {align:"right"}); t(X.i, y, "IVA", {align:"right"}); t(X.t, y, "IMPORTE", {align:"right"}); y += 8; };
+    cab();
+    f.lineas.forEach((l, k) => {
+      fuente("normal", 9.5); const lin = doc.splitTextToSize(String(l.concepto || ""), 92), h = lin.length * 4.6 + 3.4;
+      if(y + h > 236){ doc.addPage(); y = 22; cab(); fuente("normal", 9.5); }
+      if(k % 2){ doc.setFillColor(...GRIS); doc.rect(M, y - 4.6, W - 2*M, h, "F"); }
+      doc.text(lin, X.c, y);
+      t(X.q, y, n2(l.cantidad).replace(/,00$/, ""), {align:"right"}); t(X.p, y, n2(l.precio), {align:"right"});
+      t(X.d, y, num(l.descuento) ? n2(l.descuento).replace(/,00$/, "") + "%" : "", {align:"right"}); t(X.i, y, (l.iva ?? 21) + "%", {align:"right"});
+      fuente("bold", 9.5); t(X.t, y, n2(num(l.cantidad) * num(l.precio) * (1 - num(l.descuento)/100)), {align:"right"});
+      y += h;
+    });
+    doc.setDrawColor(...AZUL); doc.setLineWidth(0.4); doc.line(M, y - 2.5, W - M, y - 2.5);
+    // Totales (derecha) y pago / notas (izquierda)
+    y += 6; if(y > 230){ doc.addPage(); y = 25; }
+    const T = f.totales, xt = 128, wT = W - M - xt; let ty = y;
+    const fila = (a, b) => { fuente("normal", 9.5, GRIS_T); t(xt + 3, ty, a); fuente("normal", 10); t(W - M - 3, ty, b, {align:"right"}); ty += 6.5; };
     fila("Base imponible", n2(T.base) + " €");
-    T.ivas.forEach(x => fila("IVA " + x.tipo + "%" + (T.ivas.length > 1 ? " s/ " + n2(x.base) : ""), n2(x.cuota) + " €"));
-    doc.setFontSize(12); fila("TOTAL", n2(T.total) + " €", true); doc.setFontSize(10);
-    // Forma de pago
-    doc.setFont("helvetica", "bold"); t(M, y, "Forma de pago"); doc.setFont("helvetica", "normal");
-    t(M, y + 5, FORMAS_PDF[f.forma] || "");
-    if(f.forma === "transferencia" && E.iban) t(M, y + 10, "IBAN: " + String(E.iban).replace(/(.{4})/g, "$1 ").trim());
-    if(f.forma === "domiciliado" && f.ibanCliente) t(M, y + 10, "Cargo en la cuenta …" + String(f.ibanCliente).slice(-4));
-    if(f.notas){ doc.setFontSize(9); doc.text(doc.splitTextToSize(f.notas, 120), M, Math.max(ty, y + 18) + 4); }
-    // Pie
-    doc.setFontSize(7.5); doc.setTextColor(120);
-    doc.text(doc.splitTextToSize((E.pie || "") + (E.registro ? " " + E.registro : ""), W - 2*M), M, 285);
-    doc.setTextColor(0);
+    T.ivas.forEach(x => fila("IVA " + x.tipo + "%" + (T.ivas.length > 1 ? " (base " + n2(x.base) + ")" : ""), n2(x.cuota) + " €"));
+    doc.setFillColor(...AZUL); doc.roundedRect(xt, ty - 4, wT, 11, 1.5, 1.5, "F");
+    fuente("bold", 11, [255,255,255]); t(xt + 3, ty + 3.2, "TOTAL"); fuente("bold", 13, [255,255,255]); t(W - M - 3, ty + 3.4, n2(T.total) + " €", {align:"right"});
+    let py = y - 4;
+    if(f.forma === "transferencia" && E.iban){
+      doc.setDrawColor(...AZUL2); doc.setLineWidth(0.3); doc.roundedRect(M, py, 104, 19, 2, 2, "S");
+      fuente("bold", 7.5, GRIS_T); t(M + 4, py + 5.5, "PAGO POR TRANSFERENCIA");
+      fuente("bold", 10.5); t(M + 4, py + 11.5, String(E.iban).replace(/(.{4})/g, "$1 ").trim());
+      fuente("normal", 8, GRIS_T); t(M + 4, py + 16, "Indicad el número de factura en el concepto."); py += 23;
+    } else if(f.forma === "domiciliado"){
+      fuente("normal", 9, GRIS_T); t(M, py + 4, "Se cargará en su cuenta" + (f.ibanCliente ? " acabada en " + String(f.ibanCliente).slice(-4) : "") + "."); py += 9;
+    }
+    if(f.notas){ fuente("normal", 9, [60, 66, 74]); const nl = doc.splitTextToSize(f.notas, 104); doc.text(nl, M, py + 4); }
+    // Pie en todas las páginas
+    const pags = doc.getNumberOfPages();
+    for(let i = 1; i <= pags; i++){
+      doc.setPage(i);
+      doc.setDrawColor(220); doc.setLineWidth(0.2); doc.line(M, H - 16, W - M, H - 16);
+      fuente("normal", 7.5, GRIS_T);
+      const pie = [E.nombre, "NIF " + (E.nif || ""), [E.direccion, E.cp, E.poblacion].filter(Boolean).join(", "), E.registro].filter(Boolean).join("  ·  ");
+      doc.text(doc.splitTextToSize(pie, W - 2*M - 20), M, H - 11);
+      if(E.pie) doc.text(doc.splitTextToSize(E.pie, W - 2*M - 20), M, H - 7);
+      t(W - M, H - 11, "Página " + i + " de " + pags, {align:"right"});
+    }
     return doc.output("blob");
   }
   const nombrePdf = f => f.numero + " " + String((f.cliente||{}).nombre || "").replace(/[\\/:*?"<>|]/g, "").slice(0, 40) + ".pdf";
