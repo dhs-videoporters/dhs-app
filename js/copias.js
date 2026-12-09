@@ -5,10 +5,15 @@
   // Colecciones de la app y sus subcolecciones.
   const COLECCIONES = [
     ["dhs_admins"], ["dhs_comunidades", "contactos"], ["dhs_personal"], [window.DHS_COL_USU], ["dhs_perfiles"],
-    ["dhs_ausencias"], ["dhs_trabajos", "notas"], ["dhs_contadores"], ["dhs_fichajes"], ["dhs_catalogo"], ["dhs_presupuestos"], ["dhs_bancos"], ["dhs_registro"]
-  ];
+    ["dhs_ausencias"], ["dhs_trabajos", "notas"], ["dhs_contadores"], ["dhs_fichajes"], ["dhs_catalogo"], ["dhs_presupuestos"], ["dhs_bancos"], ["dhs_registro"],
+    // añadidas el 09/12/2026 (antes no entraban en la copia de la app ni en la restauración)
+    ["dhs_facturas"], ["dhs_remesas"], ["dhs_proveedores"], ["dhs_instalaciones"], ["dhs_revisiones"]
+  ];   // dhs_furgo (posiciones) solo la escribe el servidor: va en la copia automática, no aquí
   const NOMBRES = {dhs_admins:"Administraciones", dhs_comunidades:"Comunidades", dhs_personal:"Equipo", dhs_usuarios:"Accesos", dhs_app_usuarios:"Accesos", dhs_perfiles:"Perfiles",
-                   dhs_ausencias:"Ausencias", dhs_trabajos:"Intervenciones", dhs_contadores:"Numeración", dhs_fichajes:"Fichajes", dhs_catalogo:"Catálogo", dhs_presupuestos:"Presupuestos", dhs_bancos:"Números de cuenta", dhs_registro:"Registro de cambios"};
+                   dhs_ausencias:"Ausencias", dhs_trabajos:"Intervenciones", dhs_contadores:"Numeración", dhs_fichajes:"Fichajes", dhs_catalogo:"Catálogo", dhs_presupuestos:"Presupuestos", dhs_bancos:"Números de cuenta", dhs_registro:"Registro de cambios",
+                   dhs_facturas:"Facturas", dhs_remesas:"Remesas", dhs_proveedores:"Facturas de proveedores", dhs_instalaciones:"Cámaras (instalaciones)", dhs_revisiones:"Cámaras (revisiones)", dhs_furgo:"Posiciones de la furgoneta"};
+  // Lo que las reglas no dejan reescribir: solo se recupera lo que FALTE (la numeración nunca vuelve atrás; facturas y remesas emitidas no se tocan)
+  const SOLO_FALTAN = ["dhs_contadores", "dhs_facturas", "dhs_remesas"];
   const ACCION = "copia de seguridad";
   const DIAS_AVISO = 4;   // la copia automática es de lunes a viernes: si pasan más de 4 días, algo ha fallado
 
@@ -39,7 +44,7 @@
     let total = 0;
     for(const [col, sub] of COLECCIONES){
       msg("Leyendo " + NOMBRES[col] + "…");
-      const q = await db.collection(col).get();
+      let q; try{ q = await db.collection(col).get(); }catch(e){ console.warn("Copia: no se puede leer " + col, e.code); continue; }
       copia.datos[col] = {};
       for(const d of q.docs){
         const doc = {datos: aJSON(d.data())};
@@ -60,20 +65,27 @@
     return total;
   }
 
+  // Restaura TODO lo que trae la copia (la automática del servidor guarda todas las colecciones), salvo el registro y los fichajes.
+  // Subcolecciones: cualquier clave del documento que no sea "datos". Contadores, facturas y remesas: solo los que falten.
   async function restaurar(copia, msg){
     const {db, S} = D(), yo = S.usuario.email.toLowerCase();
     const firma = {por:yo, en:firebase.firestore.FieldValue.serverTimestamp()};
-    let ops = [];
-    for(const [col, sub] of COLECCIONES){
+    let ops = [], avisos = [];
+    const mias = COLECCIONES.map(([c]) => c);
+    for(const [col, docs] of Object.entries(copia.datos || {})){
       if(col === "dhs_registro" || col === "dhs_fichajes") continue;   // el registro y los fichajes no se reescriben nunca
-      const docs = (copia.datos || {})[col] || {};
-      for(const [id, doc] of Object.entries(docs)){
+      if(!mias.includes(col)){ if(Object.keys(docs || {}).length) avisos.push("«" + col + "» no es de esta app (u otra parte del servidor): no se restaura desde aquí"); continue; }
+      let hay = null;
+      if(SOLO_FALTAN.includes(col)){ hay = new Set(); (await db.collection(col).get()).forEach(d => hay.add(d.id)); }
+      for(const [id, doc] of Object.entries(docs || {})){
+        if(hay && hay.has(id)) continue;
         const datos = deJSON(doc.datos || {});
-        if("modificado" in datos || ["dhs_admins","dhs_comunidades"].includes(col)) datos.modificado = firma;
+        if(col === "dhs_contadores" && datos.valor !== 1){ avisos.push("numeración «" + id + "» (iba por " + datos.valor + "): ponerla a mano en la consola de Firebase"); continue; }
+        if(!SOLO_FALTAN.includes(col) && ("modificado" in datos || ["dhs_admins","dhs_comunidades"].includes(col))) datos.modificado = firma;
         ops.push([db.collection(col).doc(id), datos]);
-        if(sub && doc[sub]) for(const [sid, sd] of Object.entries(doc[sub])){
-          const x = deJSON(sd); x.modificado = firma;
-          ops.push([db.collection(col).doc(id).collection(sub).doc(sid), x]);
+        for(const [sub, hijos] of Object.entries(doc)){
+          if(sub === "datos" || !hijos || typeof hijos !== "object") continue;
+          for(const [sid, sd] of Object.entries(hijos)){ const x = deJSON(sd); x.modificado = firma; ops.push([db.collection(col).doc(id).collection(sub).doc(sid), x]); }
         }
       }
     }
@@ -81,7 +93,8 @@
       msg("Restaurando… " + Math.min(i+400, ops.length) + " de " + ops.length);
       const b = db.batch(); ops.slice(i, i+400).forEach(([ref, d]) => b.set(ref, d)); await b.commit();
     }
-    await db.collection("dhs_registro").add({por:yo, en:firebase.firestore.FieldValue.serverTimestamp(), accion:"restauración desde copia", coleccion:"todas", n:ops.length, nombre:copia.fecha || ""});
+    await db.collection("dhs_registro").add({por:yo, en:firebase.firestore.FieldValue.serverTimestamp(), accion:"restauración desde copia", coleccion:"todas", n:ops.length, nombre:copia.fecha || "", avisos});
+    if(avisos.length) msg("⚠️ " + avisos.join(" · "));
     return ops.length;
   }
 
@@ -124,7 +137,7 @@
         const otro = copia.entorno !== window.DHS_CONFIG.entorno;
         res.innerHTML = `
           <p style="margin-top:8px">Copia del <b>${esc(new Date(copia.fecha).toLocaleString("es-ES"))}</b>, hecha por ${esc(copia.por)}:</p>
-          <ul class="vacio" style="margin:6px 0 6px 18px">${COLECCIONES.map(([c]) => `<li>${NOMBRES[c]}: ${Object.keys(copia.datos[c]||{}).length}</li>`).join("")}</ul>
+          <ul class="vacio" style="margin:6px 0 6px 18px">${Object.keys(copia.datos||{}).map(c => `<li>${NOMBRES[c] || c}: ${Object.keys(copia.datos[c]||{}).length}</li>`).join("")}</ul>
           ${otro ? `<p class="ko"><b>Atención:</b> esta copia es de la versión <b>${esc(copia.entorno)}</b> y estás en <b>${esc(window.DHS_CONFIG.entorno)}</b>.</p>` : ""}
           <p><button class="btn" id="btnRestOk">Restaurar estos datos</button> <span id="msgRest" class="vacio"></span></p>`;
         res.querySelector("#btnRestOk").onclick = async () => {
@@ -155,5 +168,5 @@
     }catch(e){}
   }
 
-  window.DHS_COPIAS = { vista, avisoAlEntrar };
+  window.DHS_COPIAS = { vista, avisoAlEntrar , _restaurar: restaurar, _COLECCIONES: COLECCIONES, _aJSON: aJSON};
 })();
