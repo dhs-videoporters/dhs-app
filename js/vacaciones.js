@@ -94,12 +94,14 @@
           bOk.disabled = true; propuesta = null;
           if(!de) return q("#vacCuenta").textContent = "Elige las fechas y te digo cuántos días son.";
           if(a < de) return q("#vacCuenta").textContent = "⚠️ La fecha final es anterior a la inicial.";
-          const y = de.slice(0,4), f = filas.find(x => x.k === k);
+          const f = filas.find(x => x.k === k);
           let n = 0, nat = 0; for(let d = dia(de); iso(d) <= a; d.setDate(d.getDate() + 1)){ nat++; const w = d.getDay(); if(w !== 0 && w !== 6 && !fest.has(iso(d))) n++; }
-          const quedan = y === anyo && f ? f.quedan - n : null;
+          const nY = dias({desde:de, hasta:a}, anyo, fest);   // si cruza de año, solo cuentan aquí los del año que se mira
+          const quedan = f && nY ? f.quedan - nY : null;
           const pisa = AUS.filter(x => x.personalId === k && x.desde <= a && (x.hasta || x.desde) >= de);
           q("#vacCuenta").innerHTML = `Del ${esc(fmt(de))} al ${esc(fmt(a))}: <b>${n} día${n === 1 ? "" : "s"} laborable${n === 1 ? "" : "s"}</b> (${nat} naturales).` +
-            (quedan !== null ? ` Le quedarían <b class="${quedan < 0 ? "ko" : ""}">${n1(quedan)}</b>.` : "") +
+            (nY && nY !== n ? ` De ellos, ${n1(nY)} de ${anyo} y ${n1(n - nY)} del otro año.` : "") +
+            (quedan !== null ? ` En ${anyo} le quedarían <b class="${quedan < 0 ? "ko" : ""}">${n1(quedan)}</b>.` : "") +
             (quedan !== null && quedan < 0 ? ` <b class="ko">⚠️ Se pasa de los días que tiene.</b>` : "") +
             (pisa.length ? ` <b class="ko">⚠️ Ya tiene algo apuntado esos días (${pisa.map(x => esc(x.motivo)).join(", ")}).</b>` : "");
           if(n > 0){ propuesta = {k, de, a, n}; bOk.disabled = false; }
