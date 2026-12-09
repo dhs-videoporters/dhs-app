@@ -53,9 +53,12 @@ PUENTE.furgoneta = function (d, u) {
 PUENTE.recorrido = function (d, u) {
   if (!u.direccion) throw new Error('No tienes permiso para esto.');
   const f = String(d.fecha || '').match(/^\d{4}-\d{2}-\d{2}$/) ? d.fecha : Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyy-MM-dd');
+  // 9/12: si es hoy, hasta ahora (por si Localiza no devuelve nada con una hora de fin que aún no ha llegado)
+  const hoyM = Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyy-MM-dd');
+  const fin = f === hoyM ? Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyy-MM-dd HH:mm:ss') : f + ' 23:59:59';
   const v = vehiculosLoc_();
   // 13/11: deviceid TIENE que ir como texto (si va como número Localiza devuelve vacío)
-  const ruta = (pedir, x) => { const P = pedir({ fn: 'routes', deviceid: String(x.id), startdate: f + ' 00:00:00', enddate: f + ' 23:59:59', rs: 'JSON' }); return Array.isArray(P) ? P : []; };
+  const ruta = (pedir, x) => { const P = pedir({ fn: 'routes', deviceid: String(x.id), startdate: f + ' 00:00:00', enddate: fin, rs: 'JSON' }); return Array.isArray(P) ? P : []; };
   let nueva = null;   // si sale vacío, se vuelve a entrar en la web una vez (la sesión puede haber caducado)
   return v.L.map(x => {
     let P = ruta(v.pedir, x);

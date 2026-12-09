@@ -144,7 +144,7 @@
           <div class="cal-leyenda">${tecnicos.map(([k,p]) => `<label class="${ocultos[k] ? "off" : ""}"><input type="checkbox" data-k="${esc(k)}" ${ocultos[k] ? "" : "checked"}><i style="background:${esc(p.color||"#9aa5b5")}"></i>${esc(p.nombre)}</label>`).join("")}</div>
           ${S.puede("trabajos","editar") ? `<a class="btn" href="#nueva-intervencion">+ Intervención</a>` : ""}
           ${puedeAus ? `<button class="btn sec" id="btnAus">+ Ausencia</button>` : ""}
-          ${S.direccion ? `<button class="btn sec" id="btnFurgo">🚐 Furgoneta</button>` : ""}
+          ${S.direccion ? `<button class="btn sec" id="btnFurgo" title="Dónde está ahora">📍 Furgoneta</button> <button class="btn sec" id="btnFurgoRec" title="Recorrido de un día">🗺️ Recorrido</button>` : ""}
         </div>
         ${window.DHS_PREPARA ? window.DHS_PREPARA.aviso(trabajos) : ""}
         ${puedeCrear && tecnicos.length ? `<p class="vacio cal-ayuda-movil" style="margin-top:6px">Toca la hora en la columna del técnico para apuntar una intervención.</p><p class="vacio cal-ayuda" style="margin-top:6px">Para apuntar una intervención: <b>arrastra</b> en la columna del técnico desde la hora de inicio hasta la de fin (en el móvil, <b>toca</b> la hora).${puedeMover ? " Para <b>mover</b> una cita, arrástrala a otro día, hora o técnico; para cambiar lo que dura, <b>estira</b> su borde de abajo." : ""}</p>` : ""}
@@ -348,6 +348,7 @@
       const f = el.querySelector("#fAus");
       el.querySelector("#btnAus").onclick = () => f.classList.toggle("oculto");
       const bF = el.querySelector("#btnFurgo"); if(bF) bF.onclick = () => verFurgoneta(trabajos);
+      const bFR = el.querySelector("#btnFurgoRec"); if(bFR) bFR.onclick = () => verRecorrido(new Date().toLocaleDateString("sv-SE"), trabajos);
       f.querySelector("#ausHoras").onchange = e => f.querySelectorAll(".aus-h").forEach(x => x.classList.toggle("oculto", e.target.value !== "parte"));
       f.onsubmit = async ev => {
         ev.preventDefault();
@@ -381,7 +382,6 @@
   async function verFurgoneta(trabajos){
     const fondo = document.createElement("div"); fondo.className = "preg-fondo";
     fondo.innerHTML = `<div class="preg-caja furgo-caja" role="dialog" aria-modal="true"><h3>🚐 Furgoneta</h3><div id="furgoTxt"><p class="vacio">Preguntando a Localiza…</p></div>
-      <div class="furgo-rec"><label>🗺️ Recorrido del día <input type="date" id="furgoDia" value="${new Date().toLocaleDateString("sv-SE")}"></label> <button class="btn sec" id="furgoRec">Ver recorrido</button></div>
       <div class="preg-bot"><button class="btn sec" id="furgoAct">⟳ Actualizar</button> <button class="btn" id="furgoX">Cerrar</button></div></div>`;
     document.body.appendChild(fondo);
     const cerrar = () => fondo.remove();
@@ -417,7 +417,6 @@
       }).join("");
     };
     fondo.querySelector("#furgoAct").onclick = pintar;
-    fondo.querySelector("#furgoRec").onclick = () => { const dia = fondo.querySelector("#furgoDia").value; cerrar(); verRecorrido(dia, trabajos); };
     pintar();
   }
 
@@ -431,10 +430,18 @@
   async function verRecorrido(dia, trabajos){
     const fondo = document.createElement("div"); fondo.className = "preg-fondo";
     const diaTxt = new Date(dia + "T12:00").toLocaleDateString("es-ES", {weekday:"long", day:"numeric", month:"long"});
-    fondo.innerHTML = `<div class="preg-caja rec-caja" role="dialog" aria-modal="true"><h3>🗺️ Recorrido · ${esc(diaTxt)}</h3><div id="recTxt"><p class="vacio">Pidiendo el recorrido a Localiza…</p></div>
+    fondo.innerHTML = `<div class="preg-caja rec-caja" role="dialog" aria-modal="true"><h3>🗺️ Recorrido · ${esc(diaTxt)}</h3>
+      <div class="furgo-rec"><button class="btn sec btn-mini" id="recAnt" title="Día anterior">‹</button> <input type="date" id="recDia" value="${esc(dia)}" max="${new Date().toLocaleDateString("sv-SE")}"> <button class="btn sec btn-mini" id="recSig" title="Día siguiente">›</button> <button class="btn sec btn-mini" id="recHoy">Hoy</button></div>
+      <div id="recTxt"><p class="vacio">Pidiendo el recorrido a Localiza…</p></div>
       <div class="preg-bot"><button class="btn" id="recX">Cerrar</button></div></div>`;
     document.body.appendChild(fondo);
     fondo.querySelector("#recX").onclick = () => fondo.remove(); fondo.addEventListener("click", e => { if(e.target === fondo) fondo.remove(); });
+    const otroDia = d => { const hoy = new Date().toLocaleDateString("sv-SE"); if(!d || d > hoy) return; fondo.remove(); verRecorrido(d, trabajos); };
+    const mas = n => { const x = new Date(dia + "T12:00"); x.setDate(x.getDate() + n); return x.toLocaleDateString("sv-SE"); };
+    fondo.querySelector("#recDia").onchange = e => otroDia(e.target.value);
+    fondo.querySelector("#recAnt").onclick = () => otroDia(mas(-1));
+    fondo.querySelector("#recSig").onclick = () => otroDia(mas(1));
+    fondo.querySelector("#recHoy").onclick = () => otroDia(new Date().toLocaleDateString("sv-SE"));
     const caja = fondo.querySelector("#recTxt");
     let V, Lf, C = null;
     try{ [V, Lf] = await Promise.all([window.DHS_PRES.llamar("recorrido", {fecha:dia}), cargarLeaflet()]); }
@@ -452,7 +459,7 @@
     V.forEach((v, n) => {
       const P = (v.puntos||[]).filter(p => isFinite(p[0]) && isFinite(p[1]) && p[0]).map(p => ({p:[p[0], p[1]], m:hm(p[2]), vel:p[3], kms:p[4]})).filter(x => x.m != null).sort((a,b) => a.m - b.m);
       const bloque = document.createElement("div"); bloque.className = "rec-veh"; caja.appendChild(bloque);
-      if(!P.length){ bloque.innerHTML = `<p><b>${esc(v.nombre)}</b>: sin recorrido ese día.</p>`; return; }
+      if(!P.length){ bloque.innerHTML = `<p><b>${esc(v.nombre)}</b>: Localiza no da recorrido ${dia === new Date().toLocaleDateString("sv-SE") ? "de hoy todavía (puede que aún no haya salido, o que Localiza tarde en darlo). Para ver dónde está ahora, pulsa <b>📍 Furgoneta</b>." : "ese día (no se movió, o era festivo)."}</p>`; return; }
       // Paradas: (1) con el motor apagado Localiza no apunta nada: un hueco de 5 min o más es una parada en el último punto
       // (el primer punto al arrancar ya sale a unos cientos de metros); (2) puntos seguidos a menos de 150 m casi parado.
       const par = []; let cur = null;
