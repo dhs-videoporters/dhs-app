@@ -111,5 +111,5 @@
     caja.querySelector("#baFin").onclick = () => fondo.remove();
   }
 
-  window.DHS_BANCO = { avisoAlEntrar, abrir };
+  window.DHS_BANCOMES = { avisoAlEntrar, abrir };
 })();

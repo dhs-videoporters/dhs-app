@@ -109,7 +109,7 @@
     irA(qTec && S.direccion ? "vista-tecnico/" + qTec : (location.hash.slice(1) || (S.modoTec ? "agenda" : "calendario")));
     window.DHS_COPIAS.avisoAlEntrar();
     if(window.DHS_FICHA) window.DHS_FICHA.avisoAlEntrar();
-    if(window.DHS_BANCO) window.DHS_BANCO.avisoAlEntrar();
+    if(window.DHS_BANCOMES) window.DHS_BANCOMES.avisoAlEntrar();
   });
 
   function mostrar(cual){
