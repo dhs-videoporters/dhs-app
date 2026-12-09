@@ -84,8 +84,8 @@
     doc.text(doc.splitTextToSize([c.direccion, [c.cp, c.poblacion].filter(Boolean).join(" ")].filter(Boolean).join(" · "), 94), M + 5, y + 23);
     const x2 = M + 110, w2 = W - M - x2;
     doc.setFillColor(...GRIS); doc.roundedRect(x2, y, w2, 30, 2, 2, "F");
-    const meta = [["Forma de pago", FORMAS_PDF[f.forma] || ""], f.referencia ? ["Referencia", f.referencia] : null, ["Estado", f.cobrada ? "Cobrada" : "Pendiente de pago"]].filter(Boolean);
-    meta.forEach(([k, v], i) => { fuente("bold", 7.5, GRIS_T); t(x2 + 5, y + 6 + i * 8.5, k.toUpperCase()); fuente("normal", 9.5); t(x2 + 5, y + 10.5 + i * 8.5, doc.splitTextToSize(String(v), w2 - 9)[0]); });
+    const meta = [["Forma de pago", FORMAS_PDF[f.forma] || ""], f.referencia ? ["Referencia", f.referencia] : null].filter(Boolean);
+    meta.forEach(([k, v], i) => { fuente("bold", 7.5, GRIS_T); t(x2 + 5, y + 7 + i * 11, k.toUpperCase()); fuente("normal", 10); t(x2 + 5, y + 12 + i * 11, doc.splitTextToSize(String(v), w2 - 9)[0]); });
     y += 38;
     if(rect && f.rectifica){
       doc.setFillColor(255, 243, 224); doc.roundedRect(M, y - 4, W - 2*M, 11, 2, 2, "F");
