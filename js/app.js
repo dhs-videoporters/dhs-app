@@ -34,6 +34,7 @@
     {id:"administradores",nombre:"Administradores", ico:"👥", ap:"administradores"},
     {id:"economia",       nombre:"Economía",        ico:"💶", ap:"cobros"},
     {id:"proveedores",    nombre:"Proveedores",     ico:"🧾", ap:"cobros"},
+    {id:"facturas",       nombre:"Facturas",        ico:"🧾", ap:"cobros", soloPruebas:true},   // facturación propia (desde 2027); de momento solo en pruebas
     {id:"presupuestos",   nombre:"Presupuestos",    ico:"📝", ap:"precios", minimo:"editar"},
     {id:"ajustes",        nombre:"Ajustes",         ico:"⚙️", ap:"ajustes"}
   ];
@@ -116,7 +117,7 @@
   }
 
   // ---------- Menú ----------
-  function secciones(){ return SECCIONES.filter(s => S.puede(s.ap, s.minimo || "ver") && (!s.conPersonal || S.personalId)); }
+  function secciones(){ return SECCIONES.filter(s => S.puede(s.ap, s.minimo || "ver") && (!s.conPersonal || S.personalId) && (!s.soloPruebas || C.entorno === "pruebas")); }
   function montarMenu(){
     $("#menu").innerHTML = secciones().map(s => `<a href="#${s.id}" data-id="${s.id}">${s.nombre}</a>`).join("");
     $("#menuMovil").innerHTML = secciones().map(s => `<a href="#${s.id}" data-id="${s.id}"><span class="ico">${s.ico}</span>${s.nombre}</a>`).join("");
@@ -185,6 +186,7 @@
     mitrabajo: el => window.DHS_TRAB.miTrabajo(el),
     economia: el => window.DHS_ECO.vista(el),
     proveedores: el => window.DHS_PROV.vista(el),
+    facturas: el => window.DHS_FACT.vista(el),
     presupuestos: el => window.DHS_PRES.vistaGeneral(el),
     comunidades: el => window.DHS_COM.lista(el),
     administradores: el => window.DHS_ADM.lista(el),
