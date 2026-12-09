@@ -549,7 +549,14 @@ body.modo-tec #btnVistaTec{display:none}
 .vac-borrar{border:0;background:none;color:#c0392b;cursor:pointer;font-weight:bold;padding:0 2px}
 .vac-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.vac-nueva,.vac-fest{margin-top:12px}
 .vac-caja .ko{color:#c0392b}
-.banco-aviso .preg-caja h3{color:#1e2a45}
+.banco-aviso .preg-caja h3{color:#1e2a45;margin-top:4px}
+.banco-aviso .preg-caja{border-top:8px solid #64748b}
+.banco-aviso.ba-verde .preg-caja{border-top-color:#16a34a}
+.banco-aviso.ba-amarillo .preg-caja{border-top-color:#eab308}
+.banco-aviso.ba-rojo .preg-caja{border-top-color:#dc2626}
+.banco-aviso.ba-rojo{background:rgba(127,29,29,.75)}
+.ba-semaforo{font-weight:700;font-size:15px}
+.ba-verde .ba-semaforo{color:#15803d}.ba-amarillo .ba-semaforo{color:#a16207}.ba-rojo .ba-semaforo{color:#b91c1c}
 .banco-aviso .ba-pasos{padding-left:20px;margin:8px 0}
 .banco-aviso .ba-pasos li{margin-bottom:12px;line-height:1.4}
 .banco-aviso .ba-pasos input{margin-top:6px;max-width:100%}
@@ -557,3 +564,9 @@ body.modo-tec #btnVistaTec{display:none}
 .banco-aviso .ba-no{color:#b45309;font-weight:600;font-size:14px}
 .banco-aviso .preg-bot{display:flex;gap:8px}
 .banco-aviso .preg-bot .btn{flex:1}
+.conc-cajas{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.conc-cajas div{background:#f1f5f9;border-radius:10px;padding:8px 10px}
+.conc-cajas b{display:block;font-size:20px;color:#1e2a45}.conc-cajas span{font-size:13px;color:#475569}
+.conc-cajas .mal{background:#fee2e2}.conc-cajas .mal b{color:#b91c1c}
+.conc-av{padding-left:18px;margin:6px 0}.conc-av li{margin-bottom:8px;font-size:14px}.conc-av li span{color:#475569}
+.conc-av li.mal b{color:#b91c1c}

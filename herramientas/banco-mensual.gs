@@ -4,8 +4,8 @@
 //   1) el extracto de la cuenta (Norma 43, o Excel/PDF si no hay otro)
 //   2) las remesas de recibos del mes (ficheros SEPA, sueltos o en RAR/ZIP)
 // Se guardan en el Drive de DHS: «DHS Banco/AAAA-MM» (pruebas: «DHS Banco (pruebas)/AAAA-MM»).
-// Junto a ellos se guarda una foto de las facturas de Contasimple, para que el día 11 Claude concilie.
-// La carpeta «DHS Banco» se comparte (solo lectura) con la cuenta con la que Claude lee el Drive.
+// En cuanto están los dos, la app hace la conciliación (js/conciliacion.js), guarda aquí el Excel y se manda el resumen por correo.
+// La carpeta «DHS Banco» se comparte (solo lectura) con la cuenta con la que Claude lee el Drive, por si hay que revisar algo.
 // =====================================================================
 const BANCO_LECTOR_ = 'angelherrera@corident.es';
 const BANCO_TIPOS_ = { extracto: 'EXTRACTO', remesas: 'REMESAS' };
@@ -59,6 +59,23 @@ PUENTE.bancoSubir = function (d, u) {
     .setDescription('Subido desde la app por ' + u.email + ' el ' + new Date().toISOString());
   const L = bancoListar_(carpeta);
   const completo = L.extracto.length > 0 && L.remesas.length > 0;
+  return { mes: d.mes, extracto: L.extracto, remesas: L.remesas, completo: L.extracto.length > 0 && L.remesas.length > 0 };
+};
+
+// Subir un archivo: {mes, tipo: 'extracto'|'remesas', nombre, base64}
+PUENTE.bancoSubir = function (d, u) {
+  exige_(u, 'cobros', 'editar');
+  const pref = BANCO_TIPOS_[d.tipo];
+  if (!pref) throw new Error('Tipo de archivo no válido.');
+  const nombre = String(d.nombre || 'archivo').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
+  const bytes = Utilities.base64Decode(String(d.base64 || ''));
+  if (!bytes.length) throw new Error('El archivo está vacío.');
+  if (bytes.length > 25 * 1024 * 1024) throw new Error('El archivo es demasiado grande (máx. 25 MB).');
+  const carpeta = bancoCarpeta_(d.mes, true);
+  carpeta.createFile(Utilities.newBlob(bytes, 'application/octet-stream', pref + '__' + nombre))
+    .setDescription('Subido desde la app por ' + u.email + ' el ' + new Date().toISOString());
+  const L = bancoListar_(carpeta);
+  const completo = L.extracto.length > 0 && L.remesas.length > 0;
   // Con los dos archivos: foto de las facturas de Contasimple (desde el 1 de enero del año anterior) para conciliar.
   if (completo) {
     try {
@@ -74,4 +91,33 @@ PUENTE.bancoSubir = function (d, u) {
     } catch (e) {}
   }
   return { mes: d.mes, extracto: L.extracto, remesas: L.remesas, completo: completo };
+};
+
+// Devuelve los archivos del mes (extracto y remesas) en base64 para que la app haga la conciliación.
+PUENTE.bancoLeer = function (d, u) {
+  exige_(u, 'cobros', 'ver');
+  const c = bancoCarpeta_(d.mes, false);
+  if (!c) throw new Error('No hay archivos del banco de ' + d.mes + '.');
+  const out = [], fs = c.getFiles();
+  while (fs.hasNext()) {
+    const f = fs.next(), n = f.getName();
+    Object.keys(BANCO_TIPOS_).forEach(t => {
+      if (n.indexOf(BANCO_TIPOS_[t] + '__') === 0) out.push({ tipo: t, nombre: n.slice(BANCO_TIPOS_[t].length + 2), base64: Utilities.base64Encode(f.getBlob().getBytes()) });
+    });
+  }
+  return { mes: d.mes, archivos: out };
+};
+
+// La app ya ha conciliado: guarda el Excel en la carpeta del mes y manda el resumen por correo a Dirección.
+PUENTE.bancoConciliado = function (d, u) {
+  exige_(u, 'cobros', 'ver');
+  const c = bancoCarpeta_(d.mes, true);
+  const nom = 'CONCILIACION__' + d.mes + '.xlsx';
+  const viejo = c.getFilesByName(nom); while (viejo.hasNext()) viejo.next().setTrashed(true);
+  const f = c.createFile(Utilities.newBlob(Utilities.base64Decode(String(d.base64 || '')), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', nom));
+  const html = '<p><b>' + (d.cuadra ? '✅ Todo cuadra' : '⚠️ Hay cosas que revisar') + '</b> · conciliación bancaria de ' + d.mes + ' (hecha por ' + u.email + ').</p>'
+    + '<pre style="font-family:inherit;white-space:pre-wrap">' + String(d.resumen || '').replace(/[&<>]/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[x])) + '</pre>'
+    + '<p>Excel completo: <a href="' + f.getUrl() + '">' + nom + '</a> (Drive › DHS Banco › ' + d.mes + ')</p>';
+  MailApp.sendEmail({ to: AVISAR_A + ',herrerazarzoso@gmail.com', subject: (d.cuadra ? '✅' : '⚠️') + ' DHS · Conciliación bancaria ' + d.mes, htmlBody: html, attachments: [f.getBlob()] });
+  return { url: f.getUrl() };
 };

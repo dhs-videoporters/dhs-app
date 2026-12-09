@@ -75,7 +75,7 @@
           <select id="fAdm"><option value="">Todas las administraciones</option>${Object.entries(C.admins).filter(([k,a]) => a.activo !== false || adminF === k).sort((a,b)=>a[1].nombre.localeCompare(b[1].nombre)).map(([k,a]) => `<option value="${esc(k)}" ${adminF===k?"selected":""}>${esc(a.nombre)}</option>`).join("")}<option value="-" ${adminF==="-"?"selected":""}>Sin administración</option></select>
           <span class="eco-per">Ver: <select id="perTipo"><option value="mes" ${verAnyo?"":"selected"}>Mes</option><option value="anyo" ${verAnyo?"selected":""}>Año entero</option></select>
             ${verAnyo ? `<select id="perAnyo">${Array.from({length:4}, (_,i) => String(new Date().getFullYear() - i)).map(y => `<option ${y===anyo?"selected":""}>${y}</option>`).join("")}</select>` : `<input type="month" id="mesC" value="${mes}">`}</span>
-          <button class="btn sec" id="btnRec">⟳ Actualizar</button> <a class="btn" href="#produccion">👷 Producción por trabajador</a></div>
+          <button class="btn sec" id="btnRec">⟳ Actualizar</button> <a class="btn" href="#produccion">👷 Producción por trabajador</a>${window.DHS_BANCO ? ` <button class="btn sec" id="btnConcB">🏦 Conciliar banco</button>` : ""}</div>
         <p class="vacio">Pendiente de cobrar con el mismo criterio que la app de cobros (pendientes, devueltas y en la hoja del viernes; lo cargado en el banco no cuenta).${nSin ? ` Incluye ${nSin} factura${nSin===1?"":"s"} nueva${nSin===1?"":"s"} que aún no ha${nSin===1?"":"n"} pasado a cobros (${eur(tSin)}).` : ""}${tBanco ? ` En el banco, pendiente de confirmar: ${eur(tBanco)}.` : ""}</p>
         <div class="eco-cajas">
           <a class="eco-caja c1" href="#" data-ir="acept"><span>Aceptado, pendiente de cobrar</span><b>${eur(suma(acept,"falta"))}</b><i>${acept.length} presupuesto${acept.length===1?"":"s"}${antTotal ? " · ya cobrado de anticipo " + eur(antTotal) : ""}</i></a>
@@ -120,6 +120,7 @@
     if(window.DHS_CAMS) window.DHS_CAMS.resumen(el.querySelector("#ecoCam"));
     el.querySelector("#fAdm").onchange = e => { adminF = e.target.value; vista(el); };
     el.querySelector("#btnRec").onclick = () => vista(el, true);
+    const bCB = el.querySelector("#btnConcB"); if(bCB) bCB.onclick = () => window.DHS_BANCO.abrir();
     const mC = el.querySelector("#mesC"); if(mC) mC.onchange = e => { mes = e.target.value || mes; vista(el); };
     const pA = el.querySelector("#perAnyo"); if(pA) pA.onchange = e => { anyo = e.target.value; vista(el); };
     el.querySelector("#perTipo").onchange = e => { verAnyo = e.target.value === "anyo"; if(verAnyo) anyo = mes.slice(0,4); vista(el); };
