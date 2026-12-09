@@ -298,6 +298,11 @@
     const verFact = !!(window.DHS_ECO && S.puede("cobros","ver"));
     let F = [], errF = "";
     if(verFact && com.csId){ try{ F = (await window.DHS_ECO.deComunidad(com.csId)).filter(f => !f.rectificativa); }catch(e){ errF = e.message || String(e); } }
+    // Nuestras facturas (facturación propia desde 09/12/2026), junto a las de Contasimple
+    const FP = {};
+    if(verFact && window.DHS_FACT){ try{ (await db.collection("dhs_facturas").where("comunidadId", "==", comId).get()).forEach(d => { const x = d.data(); FP[x.numero] = x;
+      F.push({numero:x.numero, fecha:x.fecha, total:(x.totales||{}).total || 0, pendiente: x.cobrada ? 0 : ((x.totales||{}).total || 0), pagos: x.cobradaEl ? [{fecha:x.cobradaEl}] : [], propia:true}); }); }catch(e){ errF = errF || ("nuestras facturas: " + (e.code || e.message)); } }
+    F.sort((a,b) => (b.fecha||"").localeCompare(a.fecha||""));
     const tot = p => (p.totales && p.totales.total) || 0;
     const facturado = p => (p.facturas||[]).reduce((n,f) => n + (f.total||0), 0);
     const porAceptar = L.filter(p => ["pendiente","enviado"].includes(p.estado));
@@ -313,7 +318,7 @@
       <div class="f-nombre">${esc(p.numero)} <span class="vacio">· ${esc(fch(p.fecha))}${p.creado ? " · por " + esc(quien(p.creado)) : ""}</span></div>
       <div class="f-sub">${esc((p.lineas||[]).map(l => l.concepto).join(", ").slice(0,120))}</div>
       <div class="f-tags">${botonesPdf(p)}<b>${eur(tot(p))}</b> <span class="tag est-p-${esc(p.estado)}">${e[0]} ${e[1]}</span>${pagado(p) ? ` <span class="tag est-p-aceptado">💶 pagado ${eur(pagado(p))}</span> <span class="tag ${tot(p) - pagado(p) > 0.01 ? "est-p-pendiente" : "est-p-aceptado"}">${tot(p) - pagado(p) > 0.01 ? "falta " + eur(tot(p) - pagado(p)) : "todo pagado"}</span>` : (p.estado === "parcial" ? ` <span class="vacio">falta ${eur(tot(p) - facturado(p))}</span>` : "")}</div></a>`; };
-    const filaF = f => `<tr><td>${esc(f.numero)}</td><td>${esc(fch(f.fecha))}</td><td>${eur(f.total)}</td>
+    const filaF = f => `<tr><td>${esc(f.numero)}${f.propia ? ` <button type="button" class="btn sec mini-btn bFpPdf" data-n="${esc(f.numero)}" title="Descargar el PDF">⬇️</button>` : ""}</td><td>${esc(fch(f.fecha))}</td><td>${eur(f.total)}</td>
       <td>${(f.pendiente||0) > 0.01 ? `<span class="tag est-p-pendiente">⏳ Falta ${eur(f.pendiente)}</span>${f.devuelto ? ` <span class="tag aviso">devuelto</span>` : ""}${f.enHoja ? ` <span class="tag azul">en la hoja del viernes</span>` : ""}${f.sinCobros ? ` <span class="tag gris">aún no está en cobros</span>` : ""}`
         : `<span class="tag est-p-aceptado">✅ Cobrada${(f.pagos||[]).length && f.pagos[f.pagos.length-1].fecha ? " " + esc(fch(f.pagos[f.pagos.length-1].fecha)) : ""}</span>${f.enBanco ? ` <span class="tag azul">en el banco</span>` : ""}`}</td></tr>`;
     const tablaF = X => `<table class="tabla-fi"><thead><tr><th>Factura</th><th>Fecha</th><th>Total</th><th>Estado</th></tr></thead><tbody>${X.map(filaF).join("")}</tbody></table>`;
@@ -329,15 +334,16 @@
       <h4 id="ecA" style="margin-top:14px">⏳ Presupuestos por aceptar (${porAceptar.length})</h4><div class="lista">${porAceptar.map(fila).join("") || `<p class="vacio">Ninguno.</p>`}</div>
       <h4 id="ecH" style="margin-top:14px">✅ Aceptados, pendientes de hacer (${porHacer.length})</h4><div class="lista">${porHacer.map(fila).join("") || `<p class="vacio">Ninguno.</p>`}</div>
       ${verFact ? `<h4 id="ecC" style="margin-top:14px">🧾 Hecho, pendiente de cobrar (${sinCobrar.length})</h4>
-        ${!com.csId ? `<p class="vacio">Esta comunidad no está unida a un cliente de Contasimple (falta el código). Se une sola al hacerle su primer presupuesto.</p>`
+        ${!com.csId && !F.length ? `<p class="vacio">Todavía no tiene facturas.</p>`
           : errF ? `<p class="vacio">No se han podido leer las facturas: ${esc(errF)}</p>`
           : sinCobrar.length ? tablaF(sinCobrar) : `<p class="vacio">Nada pendiente de cobrar.</p>`}` : ""}
       <details class="eco-hist" style="margin-top:18px"><summary>Historial: cobrado y cerrado (${nHist})</summary>
-        ${verFact && cobradas.length ? `<p class="vacio" style="margin-top:8px">Facturas cobradas (últimos 13 meses) · ${eur(suma(cobradas, f => f.total))}</p>${tablaF(cobradas)}` : ""}
+        ${verFact && cobradas.length ? `<p class="vacio" style="margin-top:8px">Facturas cobradas (Contasimple: últimos 13 meses; las nuestras, todas) · ${eur(suma(cobradas, f => f.total))}</p>${tablaF(cobradas)}` : ""}
         ${cerrados.length ? `<p class="vacio" style="margin-top:8px">Presupuestos facturados o rechazados</p><div class="lista">${cerrados.map(fila).join("")}</div>` : ""}
         ${!nHist ? `<p class="vacio">Todavía no hay nada cerrado.</p>` : ""}
       </details>`;
     el.querySelectorAll("[data-ir]").forEach(a => a.onclick = ev => { ev.preventDefault(); const x = el.querySelector("#" + a.dataset.ir); if(x) x.scrollIntoView({behavior:"smooth"}); });
+    el.querySelectorAll(".bFpPdf").forEach(b => b.onclick = async () => { b.disabled = true; try{ await window.DHS_FACT.descargar(FP[b.dataset.n]); }catch(e){ alert("No se ha podido hacer el PDF: " + (e.message||e)); } b.disabled = false; });
     const bN = el.querySelector("#btnNuevoP"); if(bN) bN.onclick = () => editor(el, comId, com);
     el.querySelectorAll(".fila-pres").forEach(a => a.onclick = ev => { ev.preventDefault(); detalle(el, comId, com, L.find(p => p.id === a.dataset.id)); });
     activarBotonesPdf(el, L, () => com.nombre, p => editor(el, comId, com, () => pestana(el, comId, com), {modo:"editar", p}));
@@ -554,13 +560,13 @@
         ${edita && (!comId || !p.clienteId) ? `<button class="btn" id="bAsociar">🔗 ${!comId ? "Asociar a una ficha" : "Unir al cliente de Contasimple"}</button>` : ""}
         ${edita && ["pendiente","enviado"].includes(p.estado) ? `<button class="btn btn-ok" id="bAcepta">✅ Aceptado</button><button class="btn sec" id="bRechaza">✖️ Rechazado</button>` : ""}
         ${edita && comId && ["aceptado","parcial"].includes(p.estado) ? (p.intervencionId ? `<a class="btn sec" href="#intervencion/${esc(p.intervencionId)}">🛠️ Ver intervención ${esc(p.numeroIntervencion||"")}</a>` : `<button class="btn" id="bProgramar">📅 Programar intervención</button>`) : ""}
-        ${dir && p.clienteId && ["aceptado","parcial"].includes(p.estado) ? `<button class="btn" id="bFacturar">🧾 Facturar…</button>` : ""}
+        ${dir && window.DHS_FACT && ["aceptado","parcial"].includes(p.estado) ? `<button class="btn" id="bFacturar">🧾 Facturar…</button>` : ""}
         ${dir && ["aceptado","rechazado"].includes(p.estado) && !(p.facturas||[]).length ? `<button class="btn sec" id="bDeshacer">↩️ Volver a pendiente</button>` : ""}
         ${edita && !(p.facturas||[]).length && p.estado !== "facturado" ? `<button class="btn sec" id="bEditarP">✏️ Editar</button>` : ""}
         ${edita ? `<button class="btn sec" id="bDuplicarP">📑 Duplicar</button>` : ""}
         ${dir && !(p.facturas||[]).length ? `<button class="btn sec" id="bBorrarP" style="color:#c0392b">🗑️ Borrar presupuesto</button>` : ""}
       </div>
-      ${["aceptado","parcial"].includes(p.estado) && (!comId || !p.clienteId) ? `<p class="aviso-cal" style="margin-top:8px">Para ${!comId ? "programar la intervención y facturar, asócialo a su ficha" : "facturar, completa el NIF en la ficha y pulsa «Unir al cliente de Contasimple»"} (dirección${!comId ? ", teléfono" : ""} y NIF).</p>` : ""}
+      ${["aceptado","parcial"].includes(p.estado) && !comId ? `<p class="aviso-cal" style="margin-top:8px">Para programar la intervención, asócialo a su ficha (dirección, teléfono y NIF). Se puede facturar igual rellenando los datos del cliente a mano.</p>` : ""}
       <div>
       </div>
       <div id="cajaAcc" class="bloque oculto" style="margin-top:10px"></div>
@@ -763,28 +769,31 @@
         <p class="vacio">Forma de pago acordada: <b>${esc(p.formaPago || "—")}</b>. ${yaFact ? "Ya facturado: base " + eur(yaFact) + ". Queda: base " + eur(quedaBase) + "." : ""}</p>
         <label class="chk"><input type="radio" name="fq" value="todo" checked> ${yaFact ? "El resto (" + eur(quedaBase) + " + IVA)" : "Todo (" + eur(p.totales.base) + " + IVA)"}</label>
         <label class="chk"><input type="radio" name="fq" value="pct"> Un porcentaje: <input id="fPct" type="number" min="1" max="100" value="50" style="width:70px"> % (entrada)</label>
-        <p class="aviso-edicion" style="margin-top:8px">⚠️ Se emitirá una <b>factura real</b> en Contasimple con el siguiente número. Una factura emitida no se puede borrar sin más.</p>
-        <p><button class="btn" id="okFact">Emitir factura</button></p>`;
-      caja.querySelector("#okFact").onclick = async () => {
+        <p class="vacio" style="margin-top:8px">Se abre la factura rellena para revisarla antes de emitirla (en nuestro programa, numeración F-AAAA-####).</p>
+        <p><button class="btn" id="okFact">Seguir ›</button></p>`;
+      caja.querySelector("#okFact").onclick = () => {
         const modo = caja.querySelector('input[name=fq]:checked').value, pct = Math.min(100, Math.max(1, Number(caja.querySelector("#fPct").value)||0));
         let lineasF;
-        if(modo === "todo" && !yaFact) lineasF = p.lineas;
+        if(modo === "todo" && !yaFact) lineasF = (p.lineas||[]).map(l => ({concepto:l.concepto, cantidad:l.cantidad ?? 1, precio:l.precio ?? 0, descuento:l.descuento || 0, iva:l.iva ?? 21}));
         else {
           const base = modo === "todo" ? quedaBase : r2(p.totales.base * pct / 100);
-          lineasF = [{concepto:(modo === "todo" ? "Resto" : pct + " % (entrada)") + " del presupuesto " + p.numero + " · " + com.nombre, cantidad:1, precio:base, descuento:0}];
+          lineasF = [{concepto:(modo === "todo" ? "Resto" : pct + " % (entrada)") + " del presupuesto " + p.numero + (com && com.nombre ? " · " + com.nombre : ""), cantidad:1, precio:base, descuento:0, iva:21}];
         }
-        const totalTxt = eur(r2(lineasF.reduce((n,l) => n + l.cantidad*l.precio*(1-(l.descuento||0)/100), 0) * 1.21));
-        if(!await DHS_PREGUNTA("¿Emitir la factura en Contasimple por " + totalTxt + " (IVA incluido)?")) return;
-        m("Emitiendo la factura…");
-        try{
-          const r = await llamar("facturar", {clienteId:p.clienteId, presupuestoId:p.csId, lineas:lineasF, notas:"Presupuesto " + p.numero});
-          const facturas = (p.facturas||[]).concat([{csId:r.id, numero:r.numero, periodo:r.periodo, base:r.totales.base, total:r.totales.total, fecha:new Date().toISOString().slice(0,10), cobrada:false}]);
-          const baseFact = facturas.reduce((n,f) => n + f.base, 0);
-          const nuevo = baseFact >= p.totales.base - 0.01 ? "facturado" : "parcial";
-          await ref.update({facturas, estado:nuevo, modificado:{por:yo, en:en()}});
-          await reg("factura " + r.numero + " emitida (" + eur(r.totales.total) + ")");
-          Object.assign(p, {facturas, estado:nuevo}); detalle(el, comId, com, p, volver);
-        }catch(e){ m("No se ha podido: " + (e.message||e)); }
+        // Facturación propia (desde 09/12/2026): se abre nuestra factura ya rellena; al emitirla queda unida al presupuesto.
+        const fp = String(p.formaPago || "").toLowerCase();
+        const forma = /tarj|tpv/.test(fp) ? "tarjeta" : /efect|contado|metál/.test(fp) ? "efectivo" : /recib|domic|cargo|remesa/.test(fp) ? "domiciliado" : /transf/.test(fp) ? "transferencia" : undefined;
+        const c = com || {};
+        const cliente = comId ? {nombre:c.razonSocial || c.nombre || "", nif:c.nif || "", direccion:c.direccion || c.nombre || "", cp:c.cp || "", poblacion:c.poblacion || ""}
+          : {nombre:p.nombre && p.nombre !== "Particular" ? p.nombre : "", nif:"", direccion:p.direccion || "", cp:"", poblacion:p.poblacion || ""};
+        window.DHS_FACT.editor(el, {cliente, comunidadId:comId || null, lineas:lineasF, forma, referencia:"Presupuesto " + p.numero, presupuestoId:p.id, trabajoId:p.intervencionId || null,
+          alEmitir: async f => {
+            const facturas = (p.facturas||[]).concat([{numero:f.numero, base:f.totales.base, total:f.totales.total, fecha:f.fecha, cobrada:!!f.cobrada, propia:true}]);
+            const baseFact = facturas.reduce((n,x) => n + (x.base||0), 0);
+            const nuevo = baseFact >= p.totales.base - 0.01 ? "facturado" : "parcial";
+            await ref.update({facturas, estado:nuevo, modificado:{por:yo, en:en()}});
+            await reg("factura " + f.numero + " emitida (" + eur(f.totales.total) + ")");
+            Object.assign(p, {facturas, estado:nuevo});
+          }}, () => detalle(el, comId, com, p, volver));
       };
     };
   }

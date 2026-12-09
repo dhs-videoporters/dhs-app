@@ -656,6 +656,12 @@
         ${!todo ? `<p class="vacio" style="margin-top:6px">Presupuesto, cancelar, facturar y cobrar lo hace la oficina.</p>` : ""}
       </div>` : ""}
 
+      ${todo && window.DHS_FACT && S.puede("cobros","editar") && (["hecho","cerrado"].includes(t.estado) || (t.facturas||[]).length) ? `<div class="panel" style="margin-top:14px">
+        <h3>🧾 Facturas</h3>
+        ${(t.facturas||[]).length ? `<p>${t.facturas.map(f => `<b>${esc(f.numero)}</b> · ${(Number(f.total)||0).toLocaleString("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2})} € ${f.cobrada ? "✅" : "⏳"}`).join("<br>")}</p>` : `<p class="vacio">Sin facturar.</p>`}
+        ${t.presupuestoId ? `<p class="vacio">Viene del presupuesto ${esc(t.presupuestoNumero || "")}: si es lo mismo, mejor facturar desde el presupuesto.</p>` : ""}
+        <button class="btn" id="btnFacturarT">🧾 Facturar</button></div>` : ""}
+
       <div class="panel" style="margin-top:14px"><div class="rejilla">
         <div class="bloque"><h3>Intervención</h3>
           ${dato("De qué es", esc(especTxt(t)))}${dato("Tipo", esc(TIPOS[t.tipo]))}
@@ -816,6 +822,25 @@
       }catch(e){ sEF.value = t.encargo || ""; alert("No se ha podido cambiar (" + (e.code||e) + ")."); }
     };
     // Prioridad desde la ficha
+    // Facturar la intervención con nuestra facturación (Ángel 09/12/2026): factura rellena con el cliente, la descripción y lo cobrado.
+    const bFT = el.querySelector("#btnFacturarT");
+    if(bFT) bFT.onclick = async () => {
+      let c = null; if(t.comunidadId){ try{ c = (await window.DHS_COM.datos()).coms[t.comunidadId] || null; }catch(e){} }
+      const cliente = c ? {nombre:c.razonSocial || c.nombre || "", nif:c.nif || "", direccion:c.direccion || c.nombre || "", cp:c.cp || "", poblacion:c.poblacion || ""}
+        : {nombre:t.nombre || "", nif:"", direccion:t.direccion || "", cp:"", poblacion:t.poblacion || ""};
+      const co = t.cobro || {}, cobrado = co.cobrado != null ? Number(co.cobrado) : null;
+      const concepto = (especTxt(t) ? especTxt(t) + ": " : "") + String(t.resumenHecho || t.descripcion || "").replace(/\s+/g, " ").slice(0, 180) + " (" + t.numero + ")";
+      const lineas = [{concepto, cantidad:1, precio: cobrado ? Math.round(cobrado / 1.21 * 100) / 100 : 0, descuento:0, iva:21}];
+      window.DHS_FACT.editor(el, {cliente, comunidadId:t.comunidadId || null, lineas, forma: cobrado != null ? (co.forma === "efectivo" ? "efectivo" : "tarjeta") : undefined, cobrada: cobrado != null,
+        referencia:"Intervención " + t.numero, trabajoId:id, presupuestoId:t.presupuestoId || null,
+        alEmitir: async f => {
+          const facturas = (t.facturas||[]).concat([{numero:f.numero, total:f.totales.total, fecha:f.fecha, cobrada:!!f.cobrada}]);
+          await ref.update({facturas, modificado:{por:yo, en:firebase.firestore.FieldValue.serverTimestamp()}});
+          try{ await db.collection("dhs_registro").add({por:yo, en:firebase.firestore.FieldValue.serverTimestamp(), accion:"intervención " + t.numero + ": factura " + f.numero + " emitida", coleccion:"dhs_trabajos", docId:id}); }catch(e){}
+          t.facturas = facturas;
+        }}, () => ficha(el, id));
+    };
+
     // Corregir datos de la intervención ya creada: quién avisa, piso, teléfono, descripción (y teléfono/correo del particular) — Ángel 3/12
     const bEd = el.querySelector("#btnEditDatos");
     if(bEd) bEd.onclick = () => {

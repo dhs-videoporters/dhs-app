@@ -329,5 +329,5 @@
     };
   }
 
-  window.DHS_FACT = {vista, editor, totales, pdf};
+  window.DHS_FACT = {vista, editor, totales, pdf, descargar};
 })();

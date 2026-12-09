@@ -2,7 +2,7 @@
 //   1) Aceptado, pendiente de hacer: presupuestos aceptados aún no facturados del todo (dinero que va a entrar).
 //   2) Hecho, pendiente de cobrar: facturas emitidas sin cobrar. Manda la app de cobros; si una factura no está allí, Contasimple.
 //   3) Cobrado: lo cobrado en el mes elegido.
-// Las facturas se leen a través del puente (solo lectura).
+// Las facturas se leen a través del puente (solo lectura) y, las nuestras (desde 09/12/2026), de dhs_facturas.
 (function(){
   const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const D = () => window.DHS;
@@ -32,8 +32,13 @@
       try{ const hh = new Date().toISOString().slice(0,10); (await db.collection("dhs_proveedores").get()).forEach(d => { const f = d.data();
         if(f.estado !== "pagada" && !(f.forma === "domiciliada" && f.vence && f.vence < hh)) PROV.push(f); }); }catch(e){ PROV = null; }
     }catch(e){ el.innerHTML = `<div class="panel">No se ha podido cargar: ${esc(e.message||e.code||e)}</div>`; return; }
-    // Cliente de Contasimple → comunidad de la app
-    const porCs = {}; Object.entries(C.coms).forEach(([k,c]) => { if(c.csId) porCs[String(c.csId)] = k; });
+    // Nuestras facturas (facturación propia desde 09/12/2026) se suman a las de Contasimple
+    try{ const own = []; (await db.collection("dhs_facturas").get()).forEach(d => { const x = d.data(), tot = (x.totales||{}).total || 0;
+      own.push({numero:x.numero, fecha:x.fecha, total:tot, pendiente: x.cobrada ? 0 : tot, cliente:(x.cliente||{}).nombre || "", clienteId: x.comunidadId ? "app:" + x.comunidadId : "",
+        pagos: x.cobrada ? [{fecha:x.cobradaEl || x.fecha, importe:tot, forma:x.forma}] : [], rectificativa: x.serie === "R", estado: x.cobrada ? "Payed" : "", propia:true}); });
+      F = F.concat(own); }catch(e){ console.warn("Facturas propias no leídas", e.code || e); }
+    // Cliente de Contasimple → comunidad de la app (y las nuestras: "app:" + id de la comunidad)
+    const porCs = {}; Object.entries(C.coms).forEach(([k,c]) => { if(c.csId) porCs[String(c.csId)] = k; porCs["app:" + k] = k; });
     const comDe = clienteId => porCs[String(clienteId)] ? C.coms[porCs[String(clienteId)]] : null;
     const adminDe = c => c && c.adminId && C.admins[c.adminId] ? C.admins[c.adminId].nombre : "";
     const pasaAdmin = c => !adminF || (adminF === "-" ? !(c && c.adminId) : (c && c.adminId === adminF));
