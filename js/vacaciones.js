@@ -45,19 +45,26 @@
       const hoy = iso(new Date());
       const filas = tecnicos.map(([k, p]) => {
         const V = AUS.filter(a => a.personalId === k && esVac(a) && a.desde <= anyo + "-12-31" && (a.hasta || a.desde) >= anyo + "-01-01").sort((a,b) => a.desde.localeCompare(b.desde));
-        const tiene = Number(p.vacAnyo) || POR_DEFECTO;
+        const base = Number(p.vacAnyo) || POR_DEFECTO;
+        // 9/12: si entró a mitad de año, le tocan en proporción a los días trabajados ese año (redondeado a medio día)
+        const alta = p.fechaAlta || "", diasAnyo = Math.round((dia(anyo + "-12-31") - dia(anyo + "-01-01")) / 864e5) + 1;
+        const desdeAlta = alta > anyo + "-12-31" ? 0 : alta > anyo + "-01-01" ? Math.round((dia(anyo + "-12-31") - dia(alta)) / 864e5) + 1 : diasAnyo;
+        const tiene = desdeAlta < diasAnyo ? Math.round(base * desdeAlta / diasAnyo * 2) / 2 : base;
+        const prop = desdeAlta < diasAnyo ? `${base} × ${Math.round(desdeAlta)}/${diasAnyo} días (entró el ${fmt(alta)}) = ${n1(base * desdeAlta / diasAnyo)}` : "";
         const L = V.map(a => ({a, n:dias(a, anyo, fest), pasada:(a.hasta || a.desde) < hoy}));
         const cogidas = L.filter(x => x.pasada).reduce((s,x) => s + x.n, 0), previstas = L.filter(x => !x.pasada).reduce((s,x) => s + x.n, 0);
-        return {k, p, tiene, L, cogidas, previstas, quedan:tiene - cogidas - previstas};
+        return {k, p, tiene, base, prop, alta, L, cogidas, previstas, quedan:tiene - cogidas - previstas};
       });
       cuerpo.innerHTML = `<div class="cab-lista"><h3>🏖️ Vacaciones</h3><select id="vacAnyo">${[0,1,-1].map(d => String(new Date().getFullYear() + d)).sort().map(y => `<option ${y === anyo ? "selected" : ""}>${y}</option>`).join("")}</select></div>
-        <p class="vacio">Se cuentan días laborables (lunes a viernes, sin festivos). ${POR_DEFECTO} laborables al año equivalen a 30 naturales.</p>
-        <table class="tabla-fi vac-tabla"><thead><tr><th>Trabajador</th><th>Le tocan</th><th>Disfrutadas</th><th>Apuntadas (futuras)</th><th>Le quedan</th></tr></thead><tbody>
+        <p class="vacio">Se cuentan días laborables (lunes a viernes, sin festivos). ${POR_DEFECTO} laborables al año equivalen a 30 naturales. Si alguien entró a mitad de año, pon su fecha de alta y le tocan en proporción.</p>
+        <table class="tabla-fi vac-tabla"><thead><tr><th>Trabajador</th><th>Entró</th><th>Al año</th><th>Le tocan en ${anyo}</th><th>Disfrutadas</th><th>Apuntadas (futuras)</th><th>Le quedan</th></tr></thead><tbody>
         ${filas.map(f => `<tr><td><span class="punto" style="background:${esc(f.p.color||"#2f6fd6")}"></span> <b>${esc(f.p.nombre)}</b></td>
-          <td>${puedePersonal ? `<input type="number" class="vac-tiene" data-k="${esc(f.k)}" value="${f.tiene}" min="0" max="40" step="0.5" style="width:64px">` : f.tiene}</td>
+          <td>${puedePersonal ? `<input type="date" class="vac-alta" data-k="${esc(f.k)}" value="${esc(f.alta)}">` : (f.alta ? esc(fmt(f.alta)) : "—")}</td>
+          <td>${puedePersonal ? `<input type="number" class="vac-tiene" data-k="${esc(f.k)}" value="${f.base}" min="0" max="40" step="0.5" style="width:64px">` : f.base}</td>
+          <td><b>${n1(f.tiene)}</b>${f.prop ? `<br><span class="vacio" style="font-size:12px">${esc(f.prop)}</span>` : ""}</td>
           <td>${n1(f.cogidas)}</td><td>${n1(f.previstas)}</td>
           <td><b class="${f.quedan < 0 ? "ko" : ""}">${n1(f.quedan)}</b></td></tr>
-          <tr class="vac-det"><td colspan="5">${f.L.length ? f.L.map(x => `<span class="vac-per ${x.pasada ? "pasada" : ""}">${esc(fmt(x.a.desde))}${(x.a.hasta || x.a.desde) !== x.a.desde ? " → " + esc(fmt(x.a.hasta)) : ""}${x.a.horaIni ? " (" + esc(x.a.horaIni) + "–" + esc(x.a.horaFin) + ")" : ""} · <b>${n1(x.n)} día${x.n === 1 ? "" : "s"}</b>${puedeEditar ? ` <button type="button" class="vac-borrar" data-id="${esc(x.a.id)}" title="Borrar">✕</button>` : ""}</span>`).join("") : `<span class="vacio">Sin vacaciones apuntadas en ${anyo}.</span>`}</td></tr>`).join("")}
+          <tr class="vac-det"><td colspan="7">${f.L.length ? f.L.map(x => `<span class="vac-per ${x.pasada ? "pasada" : ""}">${esc(fmt(x.a.desde))}${(x.a.hasta || x.a.desde) !== x.a.desde ? " → " + esc(fmt(x.a.hasta)) : ""}${x.a.horaIni ? " (" + esc(x.a.horaIni) + "–" + esc(x.a.horaFin) + ")" : ""} · <b>${n1(x.n)} día${x.n === 1 ? "" : "s"}</b>${puedeEditar ? ` <button type="button" class="vac-borrar" data-id="${esc(x.a.id)}" title="Borrar">✕</button>` : ""}</span>`).join("") : `<span class="vacio">Sin vacaciones apuntadas en ${anyo}.</span>`}</td></tr>`).join("")}
         </tbody></table>
         ${puedeEditar ? `<div class="bloque vac-nueva"><h4>Apuntar vacaciones</h4>
           <div class="vac-form"><select id="vacQuien">${tecnicos.map(([k,p]) => `<option value="${esc(k)}">${esc(p.nombre)}</option>`).join("")}</select>
@@ -76,6 +83,10 @@
       cuerpo.querySelectorAll(".vac-tiene").forEach(i => i.onchange = async () => {
         const v = Number(i.value); if(!(v >= 0)) return;
         try{ await db.collection("dhs_personal").doc(i.dataset.k).update({vacAnyo:v}); await reg("vacaciones al año de " + i.dataset.k + ": " + v); pintar(); }
+        catch(e){ msg("No se ha podido guardar (" + (e.code||e) + ")."); }
+      });
+      cuerpo.querySelectorAll(".vac-alta").forEach(i => i.onchange = async () => {
+        try{ await db.collection("dhs_personal").doc(i.dataset.k).update({fechaAlta:i.value || null}); await reg("fecha de alta de " + i.dataset.k + ": " + (i.value || "—")); pintar(); }
         catch(e){ msg("No se ha podido guardar (" + (e.code||e) + ")."); }
       });
       // Borrar un periodo o un festivo
