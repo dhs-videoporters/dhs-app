@@ -62,7 +62,30 @@ PUENTE.recorrido = function (d, u) {
   let nueva = null;   // si sale vacío, se vuelve a entrar en la web una vez (la sesión puede haber caducado)
   return v.L.map(x => {
     let P = ruta(v.pedir, x);
-    if (!P.length) { nueva = nueva || localizaApi_(true); P = ruta(nueva, x); }
+    if (!P.length && f !== hoyM) { nueva = nueva || localizaApi_(true); P = ruta(nueva, x); }
+    // 9/12: Localiza NO da el recorrido del día en curso (solo de días ya acabados). Para hoy se usan las posiciones
+    // que apunta furgoApuntar_() cada 10 minutos (con el activador de avisos).
+    if (!P.length && f === hoyM) {
+      let M = [];
+      try { const dd = pedir_(BASE + '/dhs_furgo/' + f); M = (aJSON_(dd.fields || {}).puntos || []).filter(p => String(p.id) === String(x.id)); } catch (e) {}
+      return { id: x.id, nombre: x.Nombre, muestras: true, puntos: M.map(p => [p.lat, p.lon, String(p.fecha || ''), Number(p.vel) || 0, 0]) };
+    }
     return { id: x.id, nombre: x.Nombre, puntos: P.map(p => [gradosLoc_(p.Latitud), gradosLoc_(p.Longitud), String(p.Fecha || ''), Number(p.Velocidad) || 0, Number(p.Kms) || 0]) };
   });
 };
+
+// Cada 10 min (desde avisosAdministradores), de lunes a viernes de 7 a 20 h: apunta dónde está cada furgoneta en
+// dhs_furgo/AAAA-MM-DD (campo puntos), para poder ver el recorrido de HOY (Localiza solo lo da al acabar el día).
+function furgoApuntar_() {
+  const ahora = new Date(), h = Number(Utilities.formatDate(ahora, 'Europe/Madrid', 'H')), dow = Number(Utilities.formatDate(ahora, 'Europe/Madrid', 'u'));
+  if (dow > 5 || h < 7 || h >= 20) return;
+  const f = Utilities.formatDate(ahora, 'Europe/Madrid', 'yyyy-MM-dd');
+  const vals = vehiculosLoc_().L.map(x => ({ mapValue: { fields: {
+    id: { stringValue: String(x.id) }, nombre: { stringValue: String(x.Nombre || '') },
+    lat: { doubleValue: gradosLoc_(x.Latitud) }, lon: { doubleValue: gradosLoc_(x.Longitud) },
+    fecha: { stringValue: String(x.FechaGPS || '') }, vel: { doubleValue: Number(x.Velocidad) || 0 } } } }));
+  if (!vals.length) return;
+  pedir_(BASE + ':commit', { method: 'post', payload: JSON.stringify({ writes: [{ transform: {
+    document: BASE.split('/v1/')[1] + '/dhs_furgo/' + f,
+    fieldTransforms: [{ fieldPath: 'puntos', appendMissingElements: { values: vals } }] } }] }) });
+}

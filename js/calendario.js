@@ -460,18 +460,19 @@
     V.forEach((v, n) => {
       const P = (v.puntos||[]).filter(p => isFinite(p[0]) && isFinite(p[1]) && p[0]).map(p => ({p:[p[0], p[1]], m:hm(p[2]), vel:p[3], kms:p[4]})).filter(x => x.m != null).sort((a,b) => a.m - b.m);
       const bloque = document.createElement("div"); bloque.className = "rec-veh"; caja.appendChild(bloque);
-      if(!P.length){ bloque.innerHTML = `<p><b>${esc(v.nombre)}</b>: Localiza no da recorrido ${dia === new Date().toLocaleDateString("sv-SE") ? "de hoy todavía (puede que aún no haya salido, o que Localiza tarde en darlo). Para ver dónde está ahora, pulsa <b>📍 Furgoneta</b>." : "ese día (no se movió, o era festivo)."}</p>`; return; }
+      if(!P.length){ bloque.innerHTML = `<p><b>${esc(v.nombre)}</b>: ${v.muestras ? "todavía no hay posiciones de hoy (se apuntan cada 10 minutos, de lunes a viernes de 7 a 20 h). Para ver dónde está ahora, pulsa <b>📍 Furgoneta</b>." : "sin recorrido ese día (no se movió, o era festivo)."}</p>`; return; }
       // Paradas: (1) con el motor apagado Localiza no apunta nada: un hueco de 5 min o más es una parada en el último punto
       // (el primer punto al arrancar ya sale a unos cientos de metros); (2) puntos seguidos a menos de 150 m casi parado.
       const par = []; let cur = null;
       for(let i = 1; i < P.length; i++){ const a = P[i-1], b = P[i], d = km(a.p, b.p);
-        if((b.m - a.m >= 5 && d < 1.5) || (d < 0.15 && b.vel < 3)){ if(cur && km(cur.p, a.p) < 0.15) cur.fin = b.m; else { if(cur) par.push(cur); cur = {ini:a.m, fin:b.m, p:a.p}; } }
+        if((!v.muestras && b.m - a.m >= 5 && d < 1.5) || (d < (v.muestras ? 0.25 : 0.15) && b.vel < 3)){ if(cur && km(cur.p, a.p) < 0.15) cur.fin = b.m; else { if(cur) par.push(cur); cur = {ini:a.m, fin:b.m, p:a.p}; } }
         else if(cur){ par.push(cur); cur = null; } }
       if(cur) par.push(cur);
       const paradas = par.filter(x => x.fin - x.ini >= 5).map(x => { const c = COMS.map(c => ({...c, d2:km(x.p, c.p)})).sort((a,b) => a.d2 - b.d2)[0];
         return {...x, dur:x.fin - x.ini, com:c && c.d2 < 0.2 ? c : null}; });
       const kms = P[P.length-1].kms && P[0].kms ? Math.round(P[P.length-1].kms - P[0].kms) : Math.round(P.slice(1).reduce((s,x,i) => s + km(P[i].p, x.p), 0));
       bloque.innerHTML = `<p><b>${esc(v.nombre)}</b> · de ${hh(P[0].m)} a ${hh(P[P.length-1].m)} · ${kms} km · ${paradas.length} parada${paradas.length===1?"":"s"}</p>
+        ${v.muestras ? `<p class="vacio">ℹ️ Hoy: Localiza solo da el recorrido completo cuando acaba el día. Mientras tanto se ve con la posición de cada 10 minutos (aproximado: paradas de 10 min o más). Mañana, este día saldrá con todo el detalle.</p>` : ""}
         <div class="rec-mapa" id="recMapa${n}"></div>
         <table class="tabla-fi rec-tabla"><thead><tr><th>#</th><th>Llega</th><th>Se va</th><th>Tiempo</th><th>Dónde</th></tr></thead><tbody>
         ${paradas.map((x,i) => `<tr><td>${i+1}</td><td>${hh(x.ini)}</td><td>${hh(x.fin)}</td><td><b>${durT(x.dur)}</b></td><td class="rec-donde" data-i="${i}">${x.com ? `<b>${esc(x.com.n)}</b>${citaDe(x.com.k) != null ? ` <span class="tag">cita ${esc(citaDe(x.com.k))}</span>` : ""}` : `<span class="vacio">buscando calle…</span>`}</td></tr>`).join("") || `<tr><td colspan="5" class="vacio">Sin paradas de 5 minutos o más.</td></tr>`}</tbody></table>`;
