@@ -34,7 +34,7 @@
     {id:"administradores",nombre:"Administradores", ico:"👥", ap:"administradores"},
     {id:"economia",       nombre:"Economía",        ico:"💶", ap:"cobros"},
     {id:"proveedores",    nombre:"Proveedores",     ico:"🧾", ap:"cobros"},
-    {id:"facturas",       nombre:"Facturas",        ico:"🧾", ap:"cobros", soloPruebas:true},   // facturación propia (desde 2027); de momento solo en pruebas
+    {id:"facturas",       nombre:"Facturas",        ico:"🧾", ap:"cobros"},   // facturación propia (activada en la oficial el 09/12/2026)
     {id:"presupuestos",   nombre:"Presupuestos",    ico:"📝", ap:"precios", minimo:"editar"},
     {id:"ajustes",        nombre:"Ajustes",         ico:"⚙️", ap:"ajustes"}
   ];

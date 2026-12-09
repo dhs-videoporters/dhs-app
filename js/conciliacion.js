@@ -1,6 +1,6 @@
 // Conciliación bancaria (Ángel 09/12/2026). La hace la app sola en cuanto están subidos el extracto y las remesas.
 // Lee de «DHS Banco/AAAA-MM» (por el puente): el extracto (Norma 43 o Excel) y las remesas SEPA (Cuaderno 19-14, .txt o ZIP),
-// y las facturas de Contasimple. Cruza: remesa ↔ abono en el banco, recibo ↔ factura, devoluciones, dobles cargos,
+// y las facturas (las nuestras, dhs_facturas; las de antes de 2027, de Contasimple). Cruza: remesa ↔ abono en el banco, recibo ↔ factura, devoluciones, dobles cargos,
 // otros ingresos ↔ factura y facturas pendientes. Enseña el resultado, lo guarda en Excel en el mismo Drive y avisa por correo.
 // Solo lee: no toca el banco, ni Contasimple, ni los cobros.
 (function(){
@@ -69,7 +69,7 @@
   }
 
   // ---------- Facturas ----------
-  function clave(s){ const m = String(s || "").trim().replace(/^[A-Za-z]+/, "").match(/^(20)?(\d{2})[-/ ]?0*(\d{1,4})$/); return m ? m[2] + "-" + (+m[3]) : null; }
+  function clave(s){ const m = String(s || "").trim().replace(/^[A-Za-z]+-?/, "").match(/^(20)?(\d{2})[-/ ]?0*(\d{1,4})$/); return m ? m[2] + "-" + (+m[3]) : null; }
   const sinPrefijo = s => String(s || "").toUpperCase().replace(/CDAD|PROP|C\.?P\.?\b|COMUNIDAD|PROPIETARIOS/g, "").replace(/[^A-Z0-9]/g, "");
 
   // ---------- Conciliar ----------
@@ -77,7 +77,7 @@
     const [y, mo] = mes.split("-").map(Number), fin = new Date(y, mo, 0), av = [];
     const aviso = (tipo, quien, importe, que, grave) => av.push({tipo, quien, importe, que, grave: !!grave});
     if(!movs.length) aviso("Extracto", "", null, "No se ha podido leer el extracto: sin él no se ven abonos ni devoluciones.", true);
-    if(!facturas.length) aviso("Facturas", "", null, "No se han podido leer las facturas de Contasimple.", true);
+    if(!facturas.length) aviso("Facturas", "", null, "No hay facturas para cruzar.", true);
     rems.forEach(r => { const s = Math.round(recs.filter(x => x.remesa === r.ref).reduce((a, x) => a + x.importe, 0) * 100) / 100;
       if(Math.abs(s - r.total) > 0.005) aviso("Remesa", r.ref, s, `La suma de recibos no es el total del fichero (${eur(r.total)})`, true); });
     const usados = new Set(), grupos = [];
@@ -145,9 +145,17 @@
       noLeidos.push(nombre);
     }
     for(const x of A.archivos) await uno(x.nombre, b64(x.base64), x.tipo);
-    p("Leyendo las facturas de Contasimple…");
-    const y = +mes.slice(0, 4);
-    const facturas = await window.DHS_PRES.llamar("facturas", {desde: (y - 1) + "-01-01T00:00:00"});
+    // Facturas: las nuestras (dhs_facturas, desde 2027). Las anteriores al 1/1/2027 se hicieron en Contasimple:
+    // solo se leen de allí mientras el mes conciliado sea de antes de 2028 (después ya no hace falta).
+    p("Leyendo las facturas…");
+    const y = +mes.slice(0, 4), facturas = [];
+    (await window.DHS.db.collection("dhs_facturas").get()).forEach(d => { const x = d.data(), T = x.totales || {};
+      facturas.push({numero:x.numero, fecha:x.fecha, total:T.total || 0, pendiente: x.cobrada ? 0 : (T.total || 0), cliente:(x.cliente || {}).nombre || "", rectificativa: x.serie === "R", propia:true}); });
+    if(y < 2028){
+      p("Leyendo las facturas de antes de 2027 (Contasimple)…");
+      try{ (await window.DHS_PRES.llamar("facturas", {desde: (y - 1) + "-01-01T00:00:00"})).filter(F => (F.fecha || "") < "2027-01-01").forEach(F => facturas.push(F)); }
+      catch(e){ if(y < 2027) throw new Error("No se han podido leer las facturas de Contasimple: " + e.message); }
+    }
     p("Cruzando…");
     const R = conciliar(mes, rems, recs, movs, facturas);
     noLeidos.forEach(n => R.avisos.unshift({tipo:"Archivo", quien:n, importe:null, que: /\.rar$/i.test(n) ? "Es un RAR: no se puede abrir aquí. Hay que subir las remesas sueltas (.txt) o en ZIP." : /\.pdf$/i.test(n) ? "Es un PDF: hay que subir el extracto en Norma 43 o Excel." : "No se ha podido leer este archivo.", grave:true}));
