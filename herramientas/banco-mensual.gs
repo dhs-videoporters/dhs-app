@@ -2,7 +2,7 @@
 // BANCO MENSUAL (va en el Apps Script "Programa DHS", DESPUÉS del puente: añade acciones a PUENTE).
 // Del 1 al 10 de cada mes la app pide a Joel los 2 archivos del banco del mes anterior:
 //   1) el extracto de la cuenta (Norma 43, o Excel/PDF si no hay otro)
-//   2) las remesas de recibos del mes (ficheros SEPA, sueltos o en RAR/ZIP)
+//   2) las remesas de recibos del mes (ficheros SEPA, sueltos o en ZIP)
 // Se guardan en el Drive de DHS: «DHS Banco/AAAA-MM» (pruebas: «DHS Banco (pruebas)/AAAA-MM»).
 // En cuanto están los dos, la app hace la conciliación (js/conciliacion.js), guarda aquí el Excel y se manda el resumen por correo.
 // La carpeta «DHS Banco» se comparte (solo lectura) con la cuenta con la que Claude lee el Drive, por si hay que revisar algo.
@@ -58,39 +58,7 @@ PUENTE.bancoSubir = function (d, u) {
   carpeta.createFile(Utilities.newBlob(bytes, 'application/octet-stream', pref + '__' + nombre))
     .setDescription('Subido desde la app por ' + u.email + ' el ' + new Date().toISOString());
   const L = bancoListar_(carpeta);
-  const completo = L.extracto.length > 0 && L.remesas.length > 0;
   return { mes: d.mes, extracto: L.extracto, remesas: L.remesas, completo: L.extracto.length > 0 && L.remesas.length > 0 };
-};
-
-// Subir un archivo: {mes, tipo: 'extracto'|'remesas', nombre, base64}
-PUENTE.bancoSubir = function (d, u) {
-  exige_(u, 'cobros', 'editar');
-  const pref = BANCO_TIPOS_[d.tipo];
-  if (!pref) throw new Error('Tipo de archivo no válido.');
-  const nombre = String(d.nombre || 'archivo').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
-  const bytes = Utilities.base64Decode(String(d.base64 || ''));
-  if (!bytes.length) throw new Error('El archivo está vacío.');
-  if (bytes.length > 25 * 1024 * 1024) throw new Error('El archivo es demasiado grande (máx. 25 MB).');
-  const carpeta = bancoCarpeta_(d.mes, true);
-  carpeta.createFile(Utilities.newBlob(bytes, 'application/octet-stream', pref + '__' + nombre))
-    .setDescription('Subido desde la app por ' + u.email + ' el ' + new Date().toISOString());
-  const L = bancoListar_(carpeta);
-  const completo = L.extracto.length > 0 && L.remesas.length > 0;
-  // Con los dos archivos: foto de las facturas de Contasimple (desde el 1 de enero del año anterior) para conciliar.
-  if (completo) {
-    try {
-      const anyo = Number(d.mes.slice(0, 4)) - 1;
-      const F = PUENTE.facturas({ desde: anyo + '-01-01T00:00:00' }, { email: u.email, direccion: true, permisos: {} });
-      const nom = 'FACTURAS__contasimple-' + Utilities.formatDate(new Date(), 'Europe/Madrid', 'yyyy-MM-dd') + '.json';
-      const viejo = carpeta.getFilesByName(nom); while (viejo.hasNext()) viejo.next().setTrashed(true);
-      carpeta.createFile(nom, JSON.stringify(F), 'application/json');
-    } catch (e) { carpeta.createFile('FACTURAS__error.txt', String(e && e.message || e), 'text/plain'); }
-    try {
-      MailApp.sendEmail({ to: AVISAR_A, subject: 'DHS · Banco de ' + d.mes + ' subido',
-        htmlBody: 'Ya están en el Drive (DHS Banco › ' + d.mes + ') el extracto y las remesas del mes. El día 11 se hace la conciliación.' });
-    } catch (e) {}
-  }
-  return { mes: d.mes, extracto: L.extracto, remesas: L.remesas, completo: completo };
 };
 
 // Devuelve los archivos del mes (extracto y remesas) en base64 para que la app haga la conciliación.
