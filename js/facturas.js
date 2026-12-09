@@ -119,7 +119,7 @@
     if(f.forma === "transferencia" && E.iban){
       doc.setDrawColor(...AZUL2); doc.setLineWidth(0.3); doc.roundedRect(M, py, 104, 19, 2, 2, "S");
       fuente("bold", 7.5, GRIS_T); t(M + 4, py + 5.5, "PAGO POR TRANSFERENCIA");
-      fuente("bold", 10.5); t(M + 4, py + 11.5, String(E.iban).replace(/(.{4})/g, "$1 ").trim());
+      fuente("bold", 10.5); t(M + 4, py + 11.5, grupos4(E.iban));
       fuente("normal", 8, GRIS_T); t(M + 4, py + 16, "Indicad el número de factura en el concepto."); py += 23;
     } else if(f.forma === "domiciliado"){
       fuente("normal", 9, GRIS_T); t(M, py + 4, "Se cargará en su cuenta" + (f.ibanCliente ? " acabada en " + String(f.ibanCliente).slice(-4) : "") + "."); py += 9;
@@ -249,14 +249,17 @@
   }
 
   // ---------- Datos de la empresa (para el PDF) ----------
+  // El IBAN se guarda junto (para validarlo y compararlo) pero se enseña siempre en grupos de 4: ES65 0081 0014 …
+  const grupos4 = s => String(s || "").replace(/\s/g, "").toUpperCase().replace(/(.{4})/g, "$1 ").trim();
   async function datosEmpresa(el, volver){
     const {db, S} = D(), E = await empresa(true);
     const campos = [["nombre","Razón social *"],["nif","NIF *"],["direccion","Dirección *"],["cp","CP"],["poblacion","Población *"],["provincia","Provincia"],["telefono","Teléfono"],["email","Correo"],["iban","IBAN (sale en las facturas por transferencia)"],["registro","Datos registrales (Registro Mercantil…), opcional"],["pie","Texto al pie (opcional)"]];
     el.innerHTML = `<div class="panel"><div class="cab-lista"><h2>⚙️ Datos de la empresa</h2><button class="btn sec" id="deVolver">‹ Volver</button></div>
       <p class="vacio">Salen en todas las facturas. Se guardan en la base de datos (no en el programa).</p>
-      ${campos.map(([k,n]) => `<label class="campo"><span>${esc(n)}</span><input data-k="${k}" value="${esc(E[k] || "")}"></label>`).join("")}
+      ${campos.map(([k,n]) => `<label class="campo"><span>${esc(n)}</span><input data-k="${k}" value="${esc(k === "iban" ? grupos4(E[k]) : (E[k] || ""))}"></label>`).join("")}
       <p><button class="btn" id="deOk">Guardar</button> <span class="vacio" id="deMsg"></span></p></div>`;
     el.querySelector("#deVolver").onclick = volver;
+    const ib = el.querySelector('[data-k="iban"]'); ib.onblur = () => ib.value = grupos4(ib.value);
     el.querySelector("#deOk").onclick = async () => {
       const d = {}; el.querySelectorAll("[data-k]").forEach(i => d[i.dataset.k] = i.value.trim());
       d.iban = d.iban.replace(/\s/g, "").toUpperCase();
