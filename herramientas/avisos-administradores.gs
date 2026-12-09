@@ -89,6 +89,7 @@ function avisosAdministradores() {
   });
   try { avisosCobros_(); } catch (e) { Logger.log('Cobros: ' + e); }
   try { if (typeof furgoApuntar_ === 'function') furgoApuntar_(); } catch (e) { Logger.log('Furgoneta: ' + e); }
+  try { if (typeof avisosCierre_ === 'function') avisosCierre_(); } catch (e) { Logger.log('Aviso cierre: ' + e); }
 }
 
 /** PARTICULARES (Ángel 25/11): al cerrar, el técnico tiene que decir si ha cobrado o no y la app marca cobro.aviso = "pendiente".
