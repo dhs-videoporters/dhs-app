@@ -549,3 +549,11 @@ body.modo-tec #btnVistaTec{display:none}
 .vac-borrar{border:0;background:none;color:#c0392b;cursor:pointer;font-weight:bold;padding:0 2px}
 .vac-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.vac-nueva,.vac-fest{margin-top:12px}
 .vac-caja .ko{color:#c0392b}
+.banco-aviso .preg-caja h3{color:#1e2a45}
+.banco-aviso .ba-pasos{padding-left:20px;margin:8px 0}
+.banco-aviso .ba-pasos li{margin-bottom:12px;line-height:1.4}
+.banco-aviso .ba-pasos input{margin-top:6px;max-width:100%}
+.banco-aviso .ba-ok{color:#15803d;font-weight:600;font-size:14px}
+.banco-aviso .ba-no{color:#b45309;font-weight:600;font-size:14px}
+.banco-aviso .preg-bot{display:flex;gap:8px}
+.banco-aviso .preg-bot .btn{flex:1}
