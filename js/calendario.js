@@ -143,7 +143,7 @@
           <span class="vacio">${modo === "dia" ? new Date(diaSel + "T12:00").toLocaleDateString("es-ES",{weekday:"long", day:"numeric", month:"long"}) : rango}</span>
           <div class="cal-leyenda">${tecnicos.map(([k,p]) => `<label class="${ocultos[k] ? "off" : ""}"><input type="checkbox" data-k="${esc(k)}" ${ocultos[k] ? "" : "checked"}><i style="background:${esc(p.color||"#9aa5b5")}"></i>${esc(p.nombre)}</label>`).join("")}</div>
           ${S.puede("trabajos","editar") ? `<a class="btn" href="#nueva-intervencion">+ Intervención</a>` : ""}
-          ${puedeAus ? `<button class="btn sec" id="btnAus">+ Ausencia</button>` : ""}
+          ${puedeAus ? `<button class="btn sec" id="btnAus">+ Ausencia</button> <button class="btn sec" id="btnVac">🏖️ Vacaciones</button>` : ""}
           ${S.direccion ? `<button class="btn sec" id="btnFurgo" title="Dónde está ahora">📍 Furgoneta</button> <button class="btn sec" id="btnFurgoRec" title="Recorrido de un día">🗺️ Recorrido</button>` : ""}
         </div>
         ${window.DHS_PREPARA ? window.DHS_PREPARA.aviso(trabajos) : ""}
@@ -347,6 +347,7 @@
     if(puedeAus){
       const f = el.querySelector("#fAus");
       el.querySelector("#btnAus").onclick = () => f.classList.toggle("oculto");
+      const bV = el.querySelector("#btnVac"); if(bV) bV.onclick = () => window.DHS_VAC && window.DHS_VAC.abrir(Object.entries(P).filter(([k,p]) => p.activo !== false && p.tipo === "plantilla"), () => vista(el));
       const bF = el.querySelector("#btnFurgo"); if(bF) bF.onclick = () => verFurgoneta(trabajos);
       const bFR = el.querySelector("#btnFurgoRec"); if(bFR) bFR.onclick = () => verRecorrido(new Date().toLocaleDateString("sv-SE"), trabajos);
       f.querySelector("#ausHoras").onchange = e => f.querySelectorAll(".aus-h").forEach(x => x.classList.toggle("oculto", e.target.value !== "parte"));

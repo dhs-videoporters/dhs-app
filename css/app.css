@@ -542,3 +542,10 @@ body.modo-tec #btnVistaTec{display:none}
 .rec-lista li{padding:8px 10px;font-size:14px}
 /* Botones PDF en las listas de presupuestos (3/12) */
 .pdf-bots{display:inline-flex;gap:4px;margin-right:6px;vertical-align:middle}.pdf-bots .mini-btn{padding:3px 8px;font-size:13px}
+/* Vacaciones (9/12) */
+.vac-caja{max-width:860px;width:96vw;max-height:90vh;overflow-y:auto;text-align:left}
+.vac-tabla td,.vac-tabla th{padding:6px 8px}.vac-tabla tr.vac-det td{border-top:0;padding-top:0;font-size:13px}
+.vac-per{display:inline-block;background:#eef4ff;border-radius:8px;padding:2px 8px;margin:2px 4px 2px 0}.vac-per.pasada{background:#f1f3f5;color:#6b7785}
+.vac-borrar{border:0;background:none;color:#c0392b;cursor:pointer;font-weight:bold;padding:0 2px}
+.vac-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.vac-nueva,.vac-fest{margin-top:12px}
+.vac-caja .ko{color:#c0392b}
