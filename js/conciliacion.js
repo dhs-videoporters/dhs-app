@@ -1,6 +1,6 @@
 // Conciliación bancaria (Ángel 09/12/2026). La hace la app sola en cuanto están subidos el extracto y las remesas.
 // Lee de «DHS Banco/AAAA-MM» (por el puente): el extracto (Norma 43 o Excel) y las remesas SEPA (Cuaderno 19-14, .txt o ZIP),
-// y las facturas (las nuestras, dhs_facturas; las de antes de 2027, de Contasimple). Cruza: remesa ↔ abono en el banco, recibo ↔ factura, devoluciones, dobles cargos,
+// y las facturas (las nuestras, dhs_facturas, y hasta el 10/04/2027 también las de Contasimple). Cruza: remesa ↔ abono en el banco, recibo ↔ factura, devoluciones, dobles cargos,
 // otros ingresos ↔ factura y facturas pendientes. Enseña el resultado, lo guarda en Excel en el mismo Drive y avisa por correo.
 // Solo lee: no toca el banco, ni Contasimple, ni los cobros.
 (function(){
@@ -145,16 +145,18 @@
       noLeidos.push(nombre);
     }
     for(const x of A.archivos) await uno(x.nombre, b64(x.base64), x.tipo);
-    // Facturas: las nuestras (dhs_facturas, desde 2027). Las anteriores al 1/1/2027 se hicieron en Contasimple:
-    // solo se leen de allí mientras el mes conciliado sea de antes de 2028 (después ya no hace falta).
-    p("Leyendo las facturas…");
-    const y = +mes.slice(0, 4), facturas = [];
+    // Facturas: las nuestras (dhs_facturas) y, durante el cambio, también las de Contasimple.
+    // Ángel 09/12/2026: leer de los dos sitios 4 meses; desde el 10/04/2027, solo las nuestras.
+    const HASTA_CONTASIMPLE = "2027-04-10";
+    p("Leyendo nuestras facturas…");
+    const y = +mes.slice(0, 4), facturas = [], vistas = new Set();
     (await window.DHS.db.collection("dhs_facturas").get()).forEach(d => { const x = d.data(), T = x.totales || {};
-      facturas.push({numero:x.numero, fecha:x.fecha, total:T.total || 0, pendiente: x.cobrada ? 0 : (T.total || 0), cliente:(x.cliente || {}).nombre || "", rectificativa: x.serie === "R", propia:true}); });
-    if(y < 2028){
-      p("Leyendo las facturas de antes de 2027 (Contasimple)…");
-      try{ (await window.DHS_PRES.llamar("facturas", {desde: (y - 1) + "-01-01T00:00:00"})).filter(F => (F.fecha || "") < "2027-01-01").forEach(F => facturas.push(F)); }
-      catch(e){ if(y < 2027) throw new Error("No se han podido leer las facturas de Contasimple: " + e.message); }
+      vistas.add(x.numero);
+      facturas.push({numero:x.numero, fecha:x.fecha, total:T.total || 0, pendiente: x.cobrada ? 0 : (T.total || 0), cliente:(x.cliente || {}).nombre || "", rectificativa: x.serie === "R", origen:"app"}); });
+    if(new Date().toISOString().slice(0, 10) < HASTA_CONTASIMPLE){
+      p("Leyendo las facturas de Contasimple…");
+      try{ (await window.DHS_PRES.llamar("facturas", {desde: (y - 1) + "-01-01T00:00:00"})).forEach(F => { if(!vistas.has(F.numero)) facturas.push({...F, origen:"contasimple"}); }); }
+      catch(e){ throw new Error("No se han podido leer las facturas de Contasimple: " + e.message); }
     }
     p("Cruzando…");
     const R = conciliar(mes, rems, recs, movs, facturas);
