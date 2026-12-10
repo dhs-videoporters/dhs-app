@@ -493,7 +493,7 @@
       const libres = L.filter(l => !l.productoId);
       let alCatalogo = "no";
       if(libres.length && dir){
-        alCatalogo = await elegir("Hay " + (libres.length === 1 ? "1 línea" : libres.length + " líneas") + " que no están en el catálogo (" + libres.map(l => "«" + l.concepto + "»").join(", ") + "). ¿Quieres guardarlas en el catálogo (aquí y en Contasimple) para la próxima vez?",
+        alCatalogo = await elegir("Hay " + (libres.length === 1 ? "1 línea" : libres.length + " líneas") + " que no están en el catálogo (" + libres.map(l => "«" + l.concepto + "»").join(", ") + "). ¿Quieres guardarlas en el catálogo para la próxima vez?",
           [["precio", "Guardar con su precio"], ["cero", "Guardar sin precio"], ["no", "No guardar"]]);
         if(alCatalogo === null) return;
       }
