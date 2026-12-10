@@ -47,18 +47,22 @@
   const puedeVerPres = () => D().S.puede("precios","editar") || D().S.puede("cobros","ver");
 
   // ---------- Presupuestos propios (10/12/2026): ya no se crean en Contasimple ----------
-  // Numeración: sigue la serie P-AAAA-#### de Contasimple sin saltos. El 10/12/2026 Contasimple iba a dar el P-2026-0418,
-  // así que el primero de la app es ese. Desde 2027, del 0001. El contador va en dhs_contadores/pres-AAAA.
-  const BASE_PRES = {2026: 417};
+  // Numeración: sigue la serie P-AAAA-#### de Contasimple sin saltos. El último hecho allí fue el P-2026-0418 (10/12/2026,
+  // con la versión antigua abierta), así que el primero de la app es el 0419. Desde 2027, del 0001. Contador: dhs_contadores/pres-AAAA.
+  // Antes de dar un número se comprueba que ningún presupuesto lo tenga ya (los de Contasimple se guardan con otro id): si está cogido, pasa al siguiente.
+  const BASE_PRES = {2026: 418};
   async function numeroPresupuesto(db, anyo){
     const cRef = db.collection("dhs_contadores").doc("pres-" + anyo);
-    return db.runTransaction(async tx => {
-      const c = await tx.get(cRef), n = c.exists ? c.data().valor + 1 : 1;
-      const numero = "P-" + anyo + "-" + String((BASE_PRES[anyo] || 0) + n).padStart(4, "0");
-      if((await tx.get(db.collection("dhs_presupuestos").doc(numero))).exists) throw new Error("El número " + numero + " ya existe.");
-      if(c.exists) tx.update(cRef, {valor:n}); else tx.set(cRef, {valor:1});
-      return numero;
-    });
+    for(let intento = 0; intento < 30; intento++){
+      const numero = await db.runTransaction(async tx => {
+        const c = await tx.get(cRef), n = c.exists ? c.data().valor + 1 : 1;
+        const num = "P-" + anyo + "-" + String((BASE_PRES[anyo] || 0) + n).padStart(4, "0");
+        if(c.exists) tx.update(cRef, {valor:n}); else tx.set(cRef, {valor:1});
+        return num;
+      });
+      if((await db.collection("dhs_presupuestos").where("numero", "==", numero).limit(1).get()).empty) return numero;
+    }
+    throw new Error("No se ha encontrado un número libre de presupuesto.");
   }
   const totalesPres = L => { const base = r2(L.reduce((a, l) => a + r2((Number(l.cantidad)||0) * (Number(l.precio)||0) * (1 - (Number(l.descuento)||0)/100)), 0)), iva = r2(base * IVA / 100); return {base, iva, total:r2(base + iva)}; };
   const esPropio = p => !!p.propio || !p.csId;
