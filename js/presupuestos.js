@@ -76,6 +76,8 @@
   }
 
   // ---------- Catálogo ----------
+  // Productos nuevos: solo en la app (10/12/2026). Id propio "app-…"; los de antes conservan su número de Contasimple.
+  const idCatalogo = i => "app-" + Date.now().toString(36) + "-" + i;
   let CAT = null;
   // Descargar el PDF del presupuesto (el de Contasimple) con un nombre claro — Ángel 26/10 y 30/11 (botón en la lista)
   const PDFS = {};   // PDF ya pedidos (para no pedirlo dos veces seguidas; caduca a los 2 min por si se edita)
@@ -136,7 +138,7 @@
     const filtro = {q:"", grupo:"todos"};
     el.innerHTML = `
       <h3>Catálogo</h3>
-      <p class="vacio" style="margin:4px 0 10px">Productos y servicios de Contasimple. ${edita ? "Para cambiar muchos a la vez o añadir nuevos: <b>Descargar Excel</b>, lo modificas y <b>Subir Excel</b>; se guarda aquí y en Contasimple. Pulsa <b>Actualizar desde Contasimple</b> para traer los precios al día. Elige el <b>grupo</b> de cada uno, marca qué puede presupuestar un técnico (por defecto, lo de Mantenimiento) y en <b>Dto. máx.</b> pon hasta qué % se le puede hacer descuento (vacío = sin descuento)." : "Solo lectura."}</p>
+      <p class="vacio" style="margin:4px 0 10px">Productos y servicios del catálogo (los nuevos se guardan solo en la app). ${edita ? "Para cambiar muchos a la vez o añadir nuevos: <b>Descargar Excel</b>, lo modificas y <b>Subir Excel</b>; se guarda aquí y en Contasimple. Pulsa <b>Actualizar desde Contasimple</b> para traer los precios al día. Elige el <b>grupo</b> de cada uno, marca qué puede presupuestar un técnico (por defecto, lo de Mantenimiento) y en <b>Dto. máx.</b> pon hasta qué % se le puede hacer descuento (vacío = sin descuento)." : "Solo lectura."}</p>
       <div class="fi-barra">
         <input id="qCat" placeholder="Buscar…" style="flex:1;min-width:180px">
         <select id="gCat"><option value="todos">Todos los grupos</option>${GRUPOS.concat(["(sin grupo)"]).map(g => `<option>${g}</option>`).join("")}</select>
@@ -267,7 +269,7 @@
       const fila = (x, que) => `<tr><td>${x.fila}</td><td>${esc(x.codigo)}</td><td>${esc(x.nombre)}</td><td>${que}</td></tr>`;
       box.innerHTML = `<div class="bloque" style="margin:10px 0">
         <h4>Revisión del Excel «${esc(file.name)}»</h4>
-        <p><b>${nuevos.length}</b> nuevos · <b>${cambiaCS.length}</b> cambian en Contasimple · <b>${soloApp.length}</b> cambian solo aquí (grupo, tipo, técnico, descuento) · ${iguales} sin cambios${errores.length ? ` · <b class="ko">${errores.length} con error (no se guardan)</b>` : ""}</p>
+        <p><b>${nuevos.length}</b> nuevos · <b>${cambiaCS.length}</b> cambian · <b>${soloApp.length}</b> cambian solo aquí (grupo, tipo, técnico, descuento) · ${iguales} sin cambios${errores.length ? ` · <b class="ko">${errores.length} con error (no se guardan)</b>` : ""}</p>
         <p class="vacio">Lo que no esté en el Excel no se borra. Para quitar uno, pon «No» en Activo.</p>
         ${L.length - iguales ? `<div style="max-height:380px;overflow:auto"><table class="tabla-fi"><thead><tr><th>Fila</th><th>Código</th><th>Producto / servicio</th><th>Qué pasa</th></tr></thead><tbody>
           ${errores.map(x => fila(x, `<span class="tag aviso">${esc(x.err)}</span>`)).join("")}
@@ -275,27 +277,27 @@
           ${cambiaCS.map(x => fila(x, esc(x.cs.concat(x.app).join(" · ")))).join("")}
           ${soloApp.map(x => fila(x, `<span class="vacio">solo aquí:</span> ` + esc(x.app.join(" · ")))).join("")}
         </tbody></table></div>` : ""}
-        ${nuevos.length + cambiaCS.length + soloApp.length ? `<p style="margin-top:10px"><button class="btn" id="bGuardarXls">Guardar${nuevos.length + cambiaCS.length ? " aquí y en Contasimple" : ""}</button> <button class="btn sec" id="bCancelXls">Cancelar</button> <span id="msgXls" class="vacio"></span></p>` : `<p><button class="btn sec" id="bCancelXls">Cerrar</button></p>`}
+        ${nuevos.length + cambiaCS.length + soloApp.length ? `<p style="margin-top:10px"><button class="btn" id="bGuardarXls">Guardar</button> <button class="btn sec" id="bCancelXls">Cancelar</button> <span id="msgXls" class="vacio"></span></p>` : `<p><button class="btn sec" id="bCancelXls">Cerrar</button></p>`}
       </div>`;
       box.querySelector("#bCancelXls").onclick = () => box.innerHTML = "";
       const bG = box.querySelector("#bGuardarXls"); if(!bG) return;
       bG.onclick = async () => {
         const m = t => box.querySelector("#msgXls").textContent = t;
         const aCS = nuevos.concat(cambiaCS);
-        if(!await DHS_PREGUNTA((aCS.length ? aCS.length + " productos se van a crear o cambiar también en Contasimple. " : "") + "¿Guardar?")) return;
+        if(!await DHS_PREGUNTA((aCS.length ? aCS.length + " productos se van a crear o cambiar. " : "") + "¿Guardar?")) return;
         bG.disabled = true; window.DHS_GUARDANDO_CAT = true;
         const avisoSalir = e => { e.preventDefault(); e.returnValue = ""; }; window.addEventListener("beforeunload", avisoSalir);
         const yo = S.usuario.email.toLowerCase(), en = firebase.firestore.FieldValue.serverTimestamp();
         const res = {}; let fallos = [];
-        const doc = (x, id) => [String(id), {csId:Number(id), nombre:x.nombre, precio:x.precio, iva:x.iva, descripcion:x.descripcion || x.nombre, codigo:x.codigo, activo:x.activo,
+        const doc = (x, id) => [String(id), {...(/^\d+$/.test(String(id)) ? {csId:Number(id)} : {propio:true}), nombre:x.nombre, precio:x.precio, iva:x.iva, descripcion:x.descripcion || x.nombre, codigo:x.codigo, activo:x.activo,
           tipo:x.tipo, grupo:x.grupo, tecnico:x.tecnico, dtoMax:x.dtoMax, modificado:{por:yo, en}}];
         const escribir = async ops => { for(let i = 0; i < ops.length; i += 400){ const b = db.batch(); ops.slice(i, i+400).forEach(([id, d]) => b.set(db.collection("dhs_catalogo").doc(id), d, {merge:true})); await b.commit(); } };
         try{
           // De 25 en 25: cada tanda se guarda aquí en cuanto Contasimple la acepta (si se corta, no se duplica nada al volver a subir)
           for(let i = 0; i < aCS.length; i += 25){
-            m("Contasimple: " + Math.min(i + 25, aCS.length) + " de " + aCS.length + "… (no cierres esta pantalla)");
+            m("Guardando: " + Math.min(i + 25, aCS.length) + " de " + aCS.length + "… (no cierres esta pantalla)");
             const lote = aCS.slice(i, i+25);
-            const R = await llamar("guardarProductos", {productos: lote.map(x => ({fila:x.fila, id:x.id || null, nombre:x.nombre, precio:x.precio, iva:x.iva, descripcion:x.descripcion, codigo:x.codigo, activo:x.activo}))});
+            const R = lote.map(x => ({fila:x.fila, ok:true, id:x.id || idCatalogo(x.fila)}));   // solo en la app desde el 10/12/2026
             R.forEach(r => { res[r.fila] = r; if(!r.ok) fallos.push("fila " + r.fila + ": " + (/InternalCode_Duplicated/.test(r.error) ? "el código ya lo tiene otro producto en Contasimple" : r.error)); });
             await escribir(lote.filter(x => res[x.fila] && res[x.fila].ok).map(x => doc(x, x.id || res[x.fila].id)));
           }
@@ -304,7 +306,7 @@
           const nOk = aCS.filter(x => res[x.fila] && res[x.fila].ok);
           await db.collection("dhs_registro").add({por:yo, en, accion:"catálogo subido por Excel (" + nOk.filter(x => x.nuevo).length + " nuevos, " + nOk.filter(x => !x.nuevo).length + " cambiados en Contasimple, " + soloApp.length + " solo en la app" + (fallos.length ? ", " + fallos.length + " fallos" : "") + ")", coleccion:"dhs_catalogo"});
           C = await catalogo(true); pintar();
-          box.innerHTML = `<div class="bloque" style="margin:10px 0"><p>✅ Hecho: ${nOk.filter(x => x.nuevo).length} nuevos y ${nOk.filter(x => !x.nuevo).length} cambiados (aquí y en Contasimple), ${soloApp.length} cambiados solo aquí.</p>
+          box.innerHTML = `<div class="bloque" style="margin:10px 0"><p>✅ Hecho: ${nOk.filter(x => x.nuevo).length} nuevos y ${nOk.filter(x => !x.nuevo).length} cambiados (), ${soloApp.length} cambiados solo aquí.</p>
             ${fallos.length ? `<p class="ko">No se han podido guardar ${fallos.length}:</p><ul>${fallos.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}<p><button class="btn sec" id="bCerrarXls">Cerrar</button></p></div>`;
           box.querySelector("#bCerrarXls").onclick = () => box.innerHTML = "";
         }catch(e){ m("Se ha parado: " + (e.message||e) + ". Lo que ya estaba hecho se queda; vuelve a subir el Excel para seguir."); bG.disabled = false; }
@@ -390,7 +392,7 @@
     const lineas = pre ? (pre.p.lineas||[]).map(l => ({...l})) : [];
     el.innerHTML = `
       <div class="cab-lista"><h3>${edita ? "✏️ Editar " + esc(pre.p.numero) + " · " + esc(com.nombre || pre.p.nombre || "") : rapido ? "⚡ Presupuesto rápido" : (pre ? "📑 Copia de " + esc(pre.p.numero) + " · " : "Nuevo presupuesto · ") + esc(com.nombre)}</h3><button class="btn sec" id="btnVolverP">‹ Volver</button></div>
-      ${edita ? `<p class="aviso-cal">Cambias el presupuesto ${esc(pre.p.numero)}: mismo número y misma fecha, aquí y en Contasimple.</p>` : ""}
+      ${edita ? `<p class="aviso-cal">Cambias el presupuesto ${esc(pre.p.numero)}: mismo número y misma fecha${esPropio(pre.p) ? "" : ", aquí y en Contasimple"}.</p>` : ""}
       <p class="vacio">${edita ? "" : rapido ? "Para un particular que aún no ha dado la dirección: solo nombre y teléfono. Se guarda con el siguiente número; cuando lo acepte, lo asocias a su ficha." : "Se guarda en la app con el siguiente número correlativo y esta comunidad como cliente."} IVA 21 %.</p>
       ${rapido ? `<div class="bloque" style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
         <label class="campo" style="flex:1;min-width:150px"><span>Teléfono *</span><input id="rTel" type="tel" value="${esc(com.telefono||"")}" placeholder="600 000 000"></label>
@@ -500,10 +502,11 @@
       if(alCatalogo !== "no"){
         m("Guardando en el catálogo…");
         try{
-          const R = await llamar("guardarProductos", {productos: libres.map((l, i) => ({fila:i, id:null, nombre:l.concepto, precio:alCatalogo === "precio" ? Number(l.precio)||0 : 0, iva:IVA, descripcion:l.concepto, codigo:"", activo:true}))});
+          // Solo en la app desde el 10/12/2026 (ya no se copia en Contasimple)
+          const R = libres.map((l, i) => ({fila:i, ok:true, id:idCatalogo(i)}));
           const yo0 = S.usuario.email.toLowerCase(), en0 = firebase.firestore.FieldValue.serverTimestamp(), bt = db.batch();
           R.forEach(r => { if(!r.ok) return; const l = libres[r.fila]; l.productoId = r.id;
-            bt.set(db.collection("dhs_catalogo").doc(String(r.id)), {csId:r.id, nombre:l.concepto, precio:alCatalogo === "precio" ? Number(l.precio)||0 : 0, iva:IVA, descripcion:l.concepto, codigo:"", activo:true,
+            bt.set(db.collection("dhs_catalogo").doc(String(r.id)), {propio:true, nombre:l.concepto, precio:alCatalogo === "precio" ? Number(l.precio)||0 : 0, iva:IVA, descripcion:l.concepto, codigo:"", activo:true,
               tipo:"producto", grupo:"Otros", tecnico:false, dtoMax:0, modificado:{por:yo0, en:en0}}, {merge:true}); });
           await bt.commit();
           const mal = R.filter(r => !r.ok); if(mal.length) m("Aviso: " + mal.length + " no se han podido guardar en el catálogo. Sigo con el presupuesto…");
