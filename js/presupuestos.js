@@ -46,12 +46,38 @@
   const puedePrecios = () => D().S.puede("precios","editar");
   const puedeVerPres = () => D().S.puede("precios","editar") || D().S.puede("cobros","ver");
 
+  // ---------- Presupuestos propios (10/12/2026): ya no se crean en Contasimple ----------
+  // Numeración: sigue la serie P-AAAA-#### de Contasimple. En 2026 el último hecho allí fue el 0417 y alguno se hizo directamente
+  // en Contasimple, así que los propios empiezan en el 0421. Desde 2027, del 0001. El contador va en dhs_contadores/pres-AAAA.
+  const BASE_PRES = {2026: 420};
+  async function numeroPresupuesto(db, anyo){
+    const cRef = db.collection("dhs_contadores").doc("pres-" + anyo);
+    return db.runTransaction(async tx => {
+      const c = await tx.get(cRef), n = c.exists ? c.data().valor + 1 : 1;
+      const numero = "P-" + anyo + "-" + String((BASE_PRES[anyo] || 0) + n).padStart(4, "0");
+      if((await tx.get(db.collection("dhs_presupuestos").doc(numero))).exists) throw new Error("El número " + numero + " ya existe.");
+      if(c.exists) tx.update(cRef, {valor:n}); else tx.set(cRef, {valor:1});
+      return numero;
+    });
+  }
+  const totalesPres = L => { const base = r2(L.reduce((a, l) => a + r2((Number(l.cantidad)||0) * (Number(l.precio)||0) * (1 - (Number(l.descuento)||0)/100)), 0)), iva = r2(base * IVA / 100); return {base, iva, total:r2(base + iva)}; };
+  const esPropio = p => !!p.propio || !p.csId;
+  // PDF de un presupuesto propio con el mismo diseño que las facturas
+  async function pdfPropio(p){
+    const lineas = (p.lineas||[]).map(l => ({concepto:l.concepto, cantidad:l.cantidad, precio:l.precio, descuento:l.descuento || 0, iva:IVA}));
+    let cli = p.cliente;
+    if(!cli){ let c = null; try{ if(p.comunidadId) c = (await window.DHS_COM.datos()).coms[p.comunidadId]; }catch(e){}
+      cli = c ? {nombre:c.razonSocial || c.nombre || "", nif:c.nif || "", direccion:c.direccion || "", cp:c.cp || "", poblacion:c.poblacion || ""} : {nombre:p.nombre || "", direccion:p.direccion || "", poblacion:p.poblacion || "", telefono:p.telefono || ""}; }
+    return window.DHS_FACT.pdf({tipo:"presupuesto", numero:p.numero, fecha:p.fecha, cliente:cli, lineas, totales:window.DHS_FACT.totales(lineas), notas:p.notas || ""});
+  }
+
   // ---------- Catálogo ----------
   let CAT = null;
   // Descargar el PDF del presupuesto (el de Contasimple) con un nombre claro — Ángel 26/10 y 30/11 (botón en la lista)
   const PDFS = {};   // PDF ya pedidos (para no pedirlo dos veces seguidas; caduca a los 2 min por si se edita)
   async function pdfBlob(p){
     const c = PDFS[p.id]; if(c && Date.now() - c.t < 120000) return c.b;
+    if(esPropio(p)){ const b = await pdfPropio(p); PDFS[p.id] = {b, t:Date.now()}; return b; }
     const r = await llamar("pdfPresupuesto", {id:p.csId, numero:p.numero});
     const bin = atob(r.base64), u8 = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     const b = new Blob([u8], {type:"application/pdf"}); PDFS[p.id] = {b, t:Date.now()}; return b;
@@ -361,7 +387,7 @@
     el.innerHTML = `
       <div class="cab-lista"><h3>${edita ? "✏️ Editar " + esc(pre.p.numero) + " · " + esc(com.nombre || pre.p.nombre || "") : rapido ? "⚡ Presupuesto rápido" : (pre ? "📑 Copia de " + esc(pre.p.numero) + " · " : "Nuevo presupuesto · ") + esc(com.nombre)}</h3><button class="btn sec" id="btnVolverP">‹ Volver</button></div>
       ${edita ? `<p class="aviso-cal">Cambias el presupuesto ${esc(pre.p.numero)}: mismo número y misma fecha, aquí y en Contasimple.</p>` : ""}
-      <p class="vacio">${edita ? "" : rapido ? "Para un particular que aún no ha dado la dirección: solo nombre y teléfono. Se guarda en Contasimple con el siguiente número, sin cliente; cuando lo acepte, lo asocias a su ficha." : "Se guarda en Contasimple con el siguiente número correlativo y esta comunidad como cliente."} IVA 21 %.</p>
+      <p class="vacio">${edita ? "" : rapido ? "Para un particular que aún no ha dado la dirección: solo nombre y teléfono. Se guarda con el siguiente número; cuando lo acepte, lo asocias a su ficha." : "Se guarda en la app con el siguiente número correlativo y esta comunidad como cliente."} IVA 21 %.</p>
       ${rapido ? `<div class="bloque" style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap">
         <label class="campo" style="flex:1;min-width:150px"><span>Teléfono *</span><input id="rTel" type="tel" value="${esc(com.telefono||"")}" placeholder="600 000 000"></label>
         <label class="campo" style="flex:1;min-width:180px"><span>Nombre</span><input id="rNombre" value="${esc(com.nombre||"")}" placeholder="Como se presenta: «soy Marta…»"></label>
@@ -465,7 +491,7 @@
           [["precio", "Guardar con su precio"], ["cero", "Guardar sin precio"], ["no", "No guardar"]]);
         if(alCatalogo === null) return;
       }
-      if(!await DHS_PREGUNTA(edita ? "Se va a cambiar el presupuesto " + pre.p.numero + " en Contasimple (mismo número). ¿Seguir?" : "Se va a crear el presupuesto en Contasimple con el siguiente número. ¿Seguir?")) return;
+      if(!await DHS_PREGUNTA(edita ? "Se va a cambiar el presupuesto " + pre.p.numero + " (mismo número). ¿Seguir?" : "Se va a crear el presupuesto con el siguiente número. ¿Seguir?")) return;
       const b = el.querySelector("#btnGuardarP"); b.disabled = true;
       if(alCatalogo !== "no"){
         m("Guardando en el catálogo…");
@@ -480,12 +506,13 @@
           try{ await catalogo(true); }catch(e){}
         }catch(e){ m("No se han podido guardar en el catálogo (" + (e.message||e) + "). Sigo con el presupuesto…"); }
       }
-      m("Guardando en Contasimple…");
+      m("Guardando…");
       if(edita){
         try{
           const P0 = pre.p, notas = el.querySelector("#notasP").value.trim();
           const map = {pendiente:"Creado", enviado:"Enviado", aceptado:"Aceptado", rechazado:"Rechazado"};
-          const r = await llamar("editarPresupuesto", {id:P0.csId, numero:P0.numero, fecha:P0.fecha, estadoCS:map[P0.estado] || "Creado", clienteId:P0.clienteId || null, lineas:L, notas});
+          const r = esPropio(P0) ? {totales:totalesPres(L)}   // propio: solo en la app
+            : await llamar("editarPresupuesto", {id:P0.csId, numero:P0.numero, fecha:P0.fecha, estadoCS:map[P0.estado] || "Creado", clienteId:P0.clienteId || null, lineas:L, notas});
           const yo = S.usuario.email.toLowerCase(), en = firebase.firestore.FieldValue.serverTimestamp();
           const antes = eur((P0.totales||{}).total || 0);
           await db.collection("dhs_presupuestos").doc(String(P0.id)).update({lineas:L, totales:r.totales, notas, editadoEl:new Date().toISOString().slice(0,10), modificado:{por:yo, en}});
@@ -502,15 +529,17 @@
         const sinNif = !rapido && !com.csId && !com.nif;   // comunidad sin NIF todavía: sale sin cliente y el nombre va en las notas
         const notasCS = rapido ? [notas, "Presupuesto para " + (rNom || "particular") + " · Tel. " + rTel + ([rDir, rPob].filter(Boolean).length ? " · " + [rDir, rPob].filter(Boolean).join(", ") : "")].filter(Boolean).join("\n")
           : sinNif ? [notas, "Presupuesto para " + com.nombre + ([com.direccion, com.poblacion].filter(Boolean).length ? " · " + [com.direccion, com.poblacion].filter(Boolean).join(", ") : "")].filter(Boolean).join("\n") : notas;
-        const r = await llamar("crearPresupuesto", rapido ? {sinCliente:true, cliente:{nombre:rNom || "Particular", direccion:rDir, poblacion:rPob, telefono:rTel}, lineas:L, notas:notasCS}
-          : {cliente:{csId:com.csId||null, nif:com.nif||"", nombre:com.nombre, direccion:com.direccion||"", poblacion:com.poblacion||""}, lineas:L, notas});
+        // Propio (10/12/2026): número de la app, sin Contasimple
+        const hoyP = new Date().toISOString().slice(0,10), numero = await numeroPresupuesto(db, hoyP.slice(0,4)), tot = totalesPres(L);
+        const cliente = rapido ? {nombre:rNom || "Particular", direccion:rDir, poblacion:rPob, telefono:rTel}
+          : {nombre:com.razonSocial || com.nombre || "", nif:com.nif || "", direccion:com.direccion || "", cp:com.cp || "", poblacion:com.poblacion || ""};
+        const r = {id:numero, numero, totales:tot};
         const yo = S.usuario.email.toLowerCase(), en = firebase.firestore.FieldValue.serverTimestamp();
-        await db.collection("dhs_presupuestos").doc(String(r.id)).set({csId:r.id, numero:r.numero, comunidadId:comId || null, nombre:rapido ? (rNom || "Particular") : com.nombre, clienteId:r.clienteId || null,
+        await db.collection("dhs_presupuestos").doc(numero).set({propio:true, numero, comunidadId:comId || null, nombre:rapido ? (rNom || "Particular") : com.nombre, cliente,
           ...(rapido ? {rapido:true, telefono:rTel, direccion:rDir, poblacion:rPob} : {}),
-          fecha:new Date().toISOString().slice(0,10), lineas:L, totales:r.totales, notas:notasCS, estado:"pendiente", facturas:[],
+          fecha:hoyP, lineas:L, totales:tot, notas, estado:"pendiente", facturas:[],
           creado:{por:yo, en, nombre:quien({por:yo}) || S.nombre || ""}, modificado:{por:yo, en}});
-        if(!rapido && !com.csId && r.clienteId){ try{ await db.collection("dhs_comunidades").doc(comId).update({csId:r.clienteId, modificado:{por:yo, en}}); com.csId = r.clienteId; }catch(e){} }
-        await db.collection("dhs_registro").add({por:yo, en, accion:"presupuesto " + r.numero + " creado (" + eur(r.totales.total) + ")", coleccion:"dhs_presupuestos", docId:String(r.id), nombre:com.nombre});
+        await db.collection("dhs_registro").add({por:yo, en, accion:"presupuesto " + numero + " creado (" + eur(tot.total) + ")", coleccion:"dhs_presupuestos", docId:numero, nombre:com.nombre || rNom || ""});
         if(r.aviso) await DHS_PREGUNTA("Presupuesto " + r.numero + " guardado. Aviso: " + r.aviso + " Cuando quieras, ábrelo y pulsa «Unir al cliente de Contasimple».", "Vale", "Cerrar");
         vuelve();
       }catch(e){ m("No se ha podido: " + (e.message||e)); b.disabled = false; }
@@ -528,7 +557,7 @@
       <p><span class="tag est-p-${esc(p.estado)}">${e[0]} ${e[1]}</span> <span class="vacio">${p.fecha ? new Date(p.fecha + "T12:00").toLocaleDateString("es-ES") : ""}</span>
         ${p.creado ? ` · ✍️ hecho por <b>${esc(quien(p.creado))}</b>` : ""}${p.modificado && p.creado && p.modificado.por && p.modificado.por !== p.creado.por ? ` <span class="vacio">(último cambio: ${esc(quien(p.modificado))})</span>` : ""}
         ${p.telefono ? ` · 📞 <a href="tel:${esc(p.telefono)}">${esc(p.telefono)}</a>` : ""}
-        ${!comId ? ` <span class="tag aviso">⚡ rápido · sin asociar a ninguna ficha</span>` : (!p.clienteId ? ` <span class="tag gris">sin cliente en Contasimple (falta NIF)</span>` : "")}</p>
+        ${!comId ? ` <span class="tag aviso">⚡ rápido · sin asociar a ninguna ficha</span>` : (!p.clienteId && !esPropio(p) ? ` <span class="tag gris">sin cliente en Contasimple (falta NIF)</span>` : "")}</p>
       <table class="tabla-fi"><thead><tr><th>Concepto</th><th>Cant.</th><th>Precio</th><th>Dto.</th><th>Importe</th></tr></thead><tbody>
         ${(p.lineas||[]).map(l => `<tr><td>${esc(l.concepto)}</td><td>${l.cantidad}</td><td>${eur(l.precio)}</td><td>${l.descuento ? l.descuento + " %" : ""}</td><td>${eur(r2(l.cantidad*l.precio*(1-(l.descuento||0)/100)))}</td></tr>`).join("")}
       </tbody></table>
@@ -557,7 +586,7 @@
         <button class="btn sec" id="bDescPdf">⬇️ Descargar PDF</button>
         <button class="btn sec" id="bImpPdf">🖨️ Imprimir</button>
         ${edita ? `<button class="btn sec" id="bEnviar">📧 Enviar por correo</button>` : ""}
-        ${edita && (!comId || !p.clienteId) ? `<button class="btn" id="bAsociar">🔗 ${!comId ? "Asociar a una ficha" : "Unir al cliente de Contasimple"}</button>` : ""}
+        ${edita && (!comId || (!p.clienteId && !esPropio(p))) ? `<button class="btn" id="bAsociar">🔗 ${!comId ? "Asociar a una ficha" : "Unir al cliente de Contasimple"}</button>` : ""}
         ${edita && ["pendiente","enviado"].includes(p.estado) ? `<button class="btn btn-ok" id="bAcepta">✅ Aceptado</button><button class="btn sec" id="bRechaza">✖️ Rechazado</button>` : ""}
         ${edita && comId && ["aceptado","parcial"].includes(p.estado) ? (p.intervencionId ? `<a class="btn sec" href="#intervencion/${esc(p.intervencionId)}">🛠️ Ver intervención ${esc(p.numeroIntervencion||"")}</a>` : `<button class="btn" id="bProgramar">📅 Programar intervención</button>`) : ""}
         ${dir && window.DHS_FACT && ["aceptado","parcial"].includes(p.estado) ? `<button class="btn" id="bFacturar">🧾 Facturar…</button>` : ""}
@@ -597,12 +626,13 @@
       guardaPagos(p.pagosRecibidos.filter((_, j) => j !== i), "pago quitado " + eur(x.importe));
     });
     el.querySelector("#bPdf").onclick = async () => {
-      m("Pidiendo el PDF a Contasimple…");
+      m(esPropio(p) ? "Preparando el PDF…" : "Pidiendo el PDF a Contasimple…");
       try{
         window.open(URL.createObjectURL(await pdfBlob()), "_blank"); m("");
       }catch(e){ m("No se ha podido: " + (e.message||e)); }
     };
     const pdfBlob = async () => {
+      if(esPropio(p)) return pdfPropio(p);
       const r = await llamar("pdfPresupuesto", {id:p.csId, numero:p.numero});
       const bin = atob(r.base64), u8 = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       return new Blob([u8], {type:"application/pdf"});
@@ -610,7 +640,7 @@
     // Descargar el PDF (el mismo de Contasimple) para mandarlo por el WhatsApp de cada uno
     el.querySelector("#bImpPdf").onclick = async () => { m("Preparando para imprimir…"); try{ await imprimirPdf(p); m(""); }catch(e){ m("No se ha podido: " + (e.message||e)); } };
     el.querySelector("#bDescPdf").onclick = async () => {
-      m("Pidiendo el PDF a Contasimple…");
+      m(esPropio(p) ? "Preparando el PDF…" : "Pidiendo el PDF a Contasimple…");
       try{
         const blob = await pdfBlob(), a = document.createElement("a");
         const quienN = (p.rapido ? (p.nombre && p.nombre !== "Particular" ? p.nombre : (p.telefono || "")) : (com.nombre || "")).replace(/[\\/:*?"<>|]/g, "").trim();
@@ -664,7 +694,8 @@
             Object.assign(p, {comunidadId:cid, nombre:c.nombre}); await reg("asociado a " + c.nombre);
           }
           let aviso = "";
-          if(c.csId || c.nif){
+          if(esPropio(p)){ await ref.update({cliente:{nombre:c.razonSocial || c.nombre || "", nif:c.nif || "", direccion:c.direccion || "", cp:c.cp || "", poblacion:c.poblacion || ""}, modificado:firma}); delete PDFS[p.id]; }
+          else if(c.csId || c.nif){
             m("Uniendo al cliente en Contasimple…");
             const map = {pendiente:"Creado", enviado:"Enviado", aceptado:"Aceptado", parcial:"Parcial", rechazado:"Rechazado", facturado:"Facturado"};
             const r = await llamar("asignarCliente", {id:p.csId, numero:p.numero, fecha:p.fecha, notas:p.notas || "", lineas:p.lineas, estadoCS:map[p.estado] || "Creado",
@@ -672,7 +703,7 @@
             await ref.update({clienteId:r.clienteId, modificado:firma}); p.clienteId = r.clienteId;
             if(!c.csId){ try{ await db.collection("dhs_comunidades").doc(cid).update({csId:r.clienteId, modificado:firma}); c.csId = r.clienteId; }catch(e){} }
             if(!r.pdf) aviso = " (el cliente queda unido, pero Contasimple no ha dejado poner sus datos en el PDF del presupuesto)";
-          } else aviso = " Falta el NIF para unirlo en Contasimple: complétalo en la ficha cuando lo tengas.";
+          } else if(!esPropio(p)) aviso = " Falta el NIF para unirlo en Contasimple: complétalo en la ficha cuando lo tengas.";
           detalle(el, cid, c, p, volver);
           el.querySelector("#msgD").textContent = "Hecho." + aviso;
         }catch(e){ m("No se ha podido: " + (e.message||e)); }
@@ -680,7 +711,7 @@
     };
     const cambiaEstado = async (nuevo, csEstado, extra = {}) => {
       m("Guardando…");
-      try{ await llamar("estadoPresupuesto", {id:p.csId, estado:csEstado}); await ref.update({estado:nuevo, ...extra, modificado:{por:yo, en:en()}}); await reg(ESTADOS[nuevo][1].toLowerCase()); Object.assign(p, {estado:nuevo}, extra); detalle(el, comId, com, p, volver); }
+      try{ if(!esPropio(p)) await llamar("estadoPresupuesto", {id:p.csId, estado:csEstado}); await ref.update({estado:nuevo, ...extra, modificado:{por:yo, en:en()}}); await reg(ESTADOS[nuevo][1].toLowerCase()); Object.assign(p, {estado:nuevo}, extra); detalle(el, comId, com, p, volver); }
       catch(e){ m("No se ha podido: " + (e.message||e)); }
     };
     // Editar (mismo número) y duplicar (uno nuevo con las mismas líneas, en esta ficha o en otra) — Ángel 26/11
@@ -707,10 +738,10 @@
     };
     const bBo = el.querySelector("#bBorrarP");
     if(bBo) bBo.onclick = async () => {
-      if(!await DHS_PREGUNTA("¿Borrar el presupuesto " + p.numero + " (" + eur(p.totales.total) + ")? Se borra aquí y en Contasimple y no se puede deshacer." + ((p.pagosRecibidos||[]).length ? " Tiene pagos apuntados: también se borran." : ""), "Sí, borrar", "No")) return;
+      if(!await DHS_PREGUNTA("¿Borrar el presupuesto " + p.numero + " (" + eur(p.totales.total) + ")? Se borra" + (esPropio(p) ? "" : " aquí y en Contasimple") + " y no se puede deshacer." + ((p.pagosRecibidos||[]).length ? " Tiene pagos apuntados: también se borran." : ""), "Sí, borrar", "No")) return;
       m("Borrando…");
       try{
-        try{ await llamar("borrarPresupuesto", {id:p.csId}); }
+        try{ if(!esPropio(p)) await llamar("borrarPresupuesto", {id:p.csId}); }
         catch(e){ if(!await DHS_PREGUNTA("Contasimple no lo ha dejado borrar (" + (e.message||e).slice(0,120) + "). ¿Lo quito solo de la app?", "Quitar de la app", "No")) { m(""); return; } }
         await ref.delete(); await reg("borrado"); vuelve();
       }catch(e){ m("No se ha podido: " + (e.message||e)); }
@@ -746,17 +777,20 @@
         <label class="campo"><span>Para</span><input id="ePara" type="email" value="${esc(para)}"></label>
         <label class="campo"><span>Asunto</span><input id="eAsunto" value="Presupuesto ${esc(p.numero)} · ${esc(com.nombre)}"></label>
         <label class="campo"><span>Texto</span><textarea id="eTexto" rows="5">Buenos días:\n\nLes adjuntamos el presupuesto ${esc(p.numero)} para ${esc(com.nombre)}.\n\nQuedamos a su disposición para cualquier consulta.\n\nUn saludo,\nDHS Videoporters</textarea></label>
-        <p class="vacio">Sale desde Contasimple con el PDF adjunto; las respuestas llegan al Gmail de DHS.</p>
+        <p class="vacio">Sale ${esPropio(p) ? "desde el Gmail de DHS" : "desde Contasimple"} con el PDF adjunto; las respuestas llegan al Gmail de DHS.</p>
         <p><button class="btn" id="okEnviar">Enviar</button></p>`;
       caja.querySelector("#okEnviar").onclick = async () => {
         const para2 = caja.querySelector("#ePara").value.trim(); if(!para2) return m("Pon el correo de destino.");
         if(!await DHS_PREGUNTA("¿Enviar el presupuesto a " + para2 + "?")) return;
         m("Enviando…");
         try{
-          await llamar("enviarPresupuesto", {id:p.csId, numero:p.numero, para:para2, asunto:caja.querySelector("#eAsunto").value, texto:caja.querySelector("#eTexto").value});
+          if(esPropio(p)){   // propio: lo manda el puente desde el Gmail de DHS con nuestro PDF
+            const b = await pdfPropio(p), b64 = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.readAsDataURL(b); });
+            await llamar("enviarPdf", {para:para2, asunto:caja.querySelector("#eAsunto").value, texto:caja.querySelector("#eTexto").value, nombre:nombrePdf(p, com.nombre), base64:b64});
+          } else await llamar("enviarPresupuesto", {id:p.csId, numero:p.numero, para:para2, asunto:caja.querySelector("#eAsunto").value, texto:caja.querySelector("#eTexto").value});
           const nuevo = p.estado === "pendiente" ? "enviado" : p.estado;
           await ref.update({estado:nuevo, enviadoA:para2, enviadoEl:new Date().toISOString().slice(0,10), modificado:{por:yo, en:en()}});
-          if(nuevo === "enviado") try{ await llamar("estadoPresupuesto", {id:p.csId, estado:"Enviado"}); }catch(e){}
+          if(nuevo === "enviado" && !esPropio(p)) try{ await llamar("estadoPresupuesto", {id:p.csId, estado:"Enviado"}); }catch(e){}
           await reg("enviado a " + para2); Object.assign(p, {estado:nuevo}); detalle(el, comId, com, p, volver);
         }catch(e){ m("No se ha podido: " + (e.message||e)); }
       };

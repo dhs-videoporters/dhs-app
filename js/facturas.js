@@ -61,7 +61,7 @@
     const t = (x, y, s, o) => doc.text(String(s ?? ""), x, y, o || {});
     const n2 = x => (Number(x)||0).toLocaleString("es-ES", {minimumFractionDigits:2, maximumFractionDigits:2});
     const fuente = (st, tam, col) => { doc.setFont("helvetica", st); doc.setFontSize(tam); doc.setTextColor(...(col || [33, 37, 41])); };
-    const rect = f.serie === "R";
+    const rect = f.serie === "R", pres = f.tipo === "presupuesto";   // presupuestos propios (10/12/2026) usan el mismo diseño
     // Banda superior
     doc.setFillColor(...AZUL); doc.rect(0, 0, W, 44, "F");
     doc.setFillColor(...AZUL2); doc.rect(0, 44, W, 1.2, "F");
@@ -70,7 +70,7 @@
     fuente("normal", 8.5, [210, 218, 230]);
     [ "NIF " + (E.nif || ""), E.direccion, [E.cp, E.poblacion].filter(Boolean).join(" ") + (E.provincia ? " (" + E.provincia + ")" : ""), [E.telefono, E.email].filter(Boolean).join("  ·  ")]
       .filter(x => x && x.trim() && x.trim() !== "NIF").forEach((s, i) => t(M + 36, 21 + i * 4.3, s));
-    fuente("bold", rect ? 15 : 22, [255,255,255]); t(W - M, 17, rect ? "FACTURA RECTIFICATIVA" : "FACTURA", {align:"right"});
+    fuente("bold", rect ? 15 : 22, [255,255,255]); t(W - M, 17, pres ? "PRESUPUESTO" : rect ? "FACTURA RECTIFICATIVA" : "FACTURA", {align:"right"});
     fuente("normal", 9, [210, 218, 230]); t(W - M, 25, "Número", {align:"right"});
     fuente("bold", 12, [255,255,255]); t(W - M, 31, f.numero, {align:"right"});
     fuente("normal", 9, [210, 218, 230]); t(W - M, 38, "Fecha  " + fch(f.fecha), {align:"right"});
@@ -78,13 +78,13 @@
     let y = 54;
     const c = f.cliente || {};
     doc.setFillColor(...GRIS); doc.roundedRect(M, y, 104, 30, 2, 2, "F"); doc.setFillColor(...AZUL2); doc.rect(M, y, 1.4, 30, "F");
-    fuente("bold", 7.5, GRIS_T); t(M + 5, y + 6, "FACTURAR A");
+    fuente("bold", 7.5, GRIS_T); t(M + 5, y + 6, pres ? "PRESUPUESTO PARA" : "FACTURAR A");
     fuente("bold", 11); doc.text(doc.splitTextToSize(c.nombre || "", 94), M + 5, y + 12);
-    fuente("normal", 9); t(M + 5, y + 18, "NIF " + (c.nif || ""));
+    fuente("normal", 9); if(c.nif || !pres) t(M + 5, y + 18, "NIF " + (c.nif || "")); else if(c.telefono) t(M + 5, y + 18, "Tel. " + c.telefono);
     doc.text(doc.splitTextToSize([c.direccion, [c.cp, c.poblacion].filter(Boolean).join(" ")].filter(Boolean).join(" · "), 94), M + 5, y + 23);
     const x2 = M + 110, w2 = W - M - x2;
     doc.setFillColor(...GRIS); doc.roundedRect(x2, y, w2, 30, 2, 2, "F");
-    const meta = [["Forma de pago", FORMAS_PDF[f.forma] || ""], f.referencia ? ["Referencia", f.referencia] : null].filter(Boolean);
+    const meta = (pres ? [f.referencia ? ["Referencia", f.referencia] : null, ["Validez", f.validez || "30 días"]] : [["Forma de pago", FORMAS_PDF[f.forma] || ""], f.referencia ? ["Referencia", f.referencia] : null]).filter(Boolean);
     meta.forEach(([k, v], i) => { fuente("bold", 7.5, GRIS_T); t(x2 + 5, y + 7 + i * 11, k.toUpperCase()); fuente("normal", 10); t(x2 + 5, y + 12 + i * 11, doc.splitTextToSize(String(v), w2 - 9)[0]); });
     y += 38;
     if(rect && f.rectifica){
@@ -116,7 +116,8 @@
     doc.setFillColor(...AZUL); doc.roundedRect(xt, ty - 4, wT, 11, 1.5, 1.5, "F");
     fuente("bold", 11, [255,255,255]); t(xt + 3, ty + 3.2, "TOTAL"); fuente("bold", 13, [255,255,255]); t(W - M - 3, ty + 3.4, n2(T.total) + " €", {align:"right"});
     let py = y - 4;
-    if(f.forma === "transferencia" && E.iban){
+    if(pres){ /* sin datos de pago */ }
+    else if(f.forma === "transferencia" && E.iban){
       doc.setDrawColor(...AZUL2); doc.setLineWidth(0.3); doc.roundedRect(M, py, 104, 19, 2, 2, "S");
       fuente("bold", 7.5, GRIS_T); t(M + 4, py + 5.5, "PAGO POR TRANSFERENCIA");
       fuente("bold", 10.5); t(M + 4, py + 11.5, grupos4(E.iban));
