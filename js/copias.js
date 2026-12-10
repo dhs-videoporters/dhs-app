@@ -15,7 +15,7 @@
   // Lo que las reglas no dejan reescribir: solo se recupera lo que FALTE (la numeración nunca vuelve atrás; facturas y remesas emitidas no se tocan)
   const SOLO_FALTAN = ["dhs_contadores", "dhs_facturas", "dhs_remesas"];
   const ACCION = "copia de seguridad";
-  const DIAS_AVISO = 4;   // la copia automática es de lunes a viernes: si pasan más de 4 días, algo ha fallado
+  const DIAS_AVISO = 2;   // la copia automática es diaria (desde 10/12/2026): si pasan más de 2 días, algo ha fallado
 
   // Fechas de Firestore <-> JSON
   const aJSON = v => {
@@ -110,7 +110,7 @@
       <h3>Copias de seguridad</h3>
       ${aviso}
       <p>Última copia: <b>${ult ? new Date(ult).toLocaleString("es-ES", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"}) : "nunca"}</b>${dias !== null ? " (hace " + dias + (dias===1?" día)":" días)") : ""}</p>
-      <p class="vacio" style="margin:6px 0 12px">Descarga un archivo con todo: administraciones, comunidades y vecinos, equipo, accesos, perfiles, trabajos y registro. Guárdalo en <b>Documentos › DHS › Copias</b>. La copia automática se hace <b>cada día de lunes a viernes a las 20:00</b> y se guarda en el Google Drive de DHS (carpeta «DHS · Copias app»). Si pasan más de ${DIAS_AVISO} días sin copia, la app avisa.</p>
+      <p class="vacio" style="margin:6px 0 12px">Descarga un archivo con todo: administraciones, comunidades y vecinos, equipo, accesos, perfiles, trabajos y registro. Guárdalo en <b>Documentos › DHS › Copias</b>. La copia automática se hace <b>todos los días a las 20:00</b> (si una noche no se hace, a las 9 de la mañana llega un correo) y se guarda en el Google Drive de DHS (carpeta «DHS · Copias app»). Si pasan más de ${DIAS_AVISO} días sin copia, la app avisa.</p>
       <p><button class="btn" id="btnCopia">⬇ Descargar copia ahora</button> <span id="msgCopia" class="vacio"></span></p>
       ${S.direccion ? `
       <div class="bloque" style="margin-top:18px">

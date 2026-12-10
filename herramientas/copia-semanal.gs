@@ -19,8 +19,7 @@ const BASE = 'https://firestore.googleapis.com/v1/projects/' + PROYECTO + '/data
 /** Ejecutar una sola vez: programa la copia de cada día laborable y hace una copia de prueba. */
 function instalar() {
   ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'copiaSemanal') ScriptApp.deleteTrigger(t); });
-  [ScriptApp.WeekDay.MONDAY, ScriptApp.WeekDay.TUESDAY, ScriptApp.WeekDay.WEDNESDAY, ScriptApp.WeekDay.THURSDAY, ScriptApp.WeekDay.FRIDAY]
-    .forEach(d => ScriptApp.newTrigger('copiaSemanal').timeBased().onWeekDay(d).atHour(HORA).create());
+  ScriptApp.newTrigger('copiaSemanal').timeBased().everyDays(1).atHour(HORA).create();   // TODOS los días (10/12/2026; antes solo L-V)
   copiaSemanal();
 }
 
