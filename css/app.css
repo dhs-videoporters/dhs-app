@@ -570,3 +570,5 @@ body.modo-tec #btnVistaTec{display:none}
 .conc-cajas .mal{background:#fee2e2}.conc-cajas .mal b{color:#b91c1c}
 .conc-av{padding-left:18px;margin:6px 0}.conc-av li{margin-bottom:8px;font-size:14px}.conc-av li span{color:#475569}
 .conc-av li.mal b{color:#b91c1c}
+.barra-version{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:9999;background:#1e2a45;color:#fff;padding:10px 14px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center;font-size:15px;max-width:calc(100% - 32px)}
+.barra-version .btn{background:#facc15;color:#1e2a45;border:0}

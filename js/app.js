@@ -202,3 +202,29 @@
     pintarBotonGoogle();
   });
 })();
+
+// ---------- Aviso de versión nueva (10/12/2026) ----------
+// Si la app lleva tiempo abierta y se publica una versión nueva, la vieja sigue funcionando con el código antiguo
+// (así se creó un presupuesto en Contasimple después del cambio). Cada 5 minutos, y al volver a la pestaña, se mira si la página
+// publicada carga otros archivos (?v=); si es así, sale una barra para actualizar.
+(function(){
+  const mios = () => [...document.scripts].map(s => s.getAttribute("src") || "").filter(s => /js\/[\w-]+\.js\?v=/.test(s)).map(s => s.replace(/^.*js\//, "")).sort().join(",");
+  const AHORA = mios();
+  let avisado = false, ult = 0;
+  async function mirar(){
+    if(avisado || Date.now() - ult < 60000) return; ult = Date.now();
+    try{
+      const html = await (await fetch(location.pathname + "?comprobar=" + Date.now(), {cache:"no-store"})).text();
+      const pub = [...html.matchAll(/src="[^"]*js\/([\w-]+\.js\?v=[^"]+)"/g)].map(m => m[1]).sort().join(",");
+      if(pub && AHORA && pub !== AHORA){
+        avisado = true;
+        const b = document.createElement("div"); b.className = "barra-version";
+        b.innerHTML = `🔄 Hay una versión nueva de la app. <button class="btn" id="btnActualizar">Actualizar</button>`;
+        document.body.appendChild(b); b.querySelector("#btnActualizar").onclick = () => location.reload();
+      }
+    }catch(e){}
+  }
+  setInterval(mirar, 5 * 60000);
+  document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible") mirar(); });
+  window.addEventListener("focus", mirar);
+})();
