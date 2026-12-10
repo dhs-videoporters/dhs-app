@@ -97,7 +97,8 @@ prueba("totales con IVA 21 %, descuento y redondeo", () => {
 console.log("7) Aviso del banco por quincenas");
 const W5 = cargar("banco-aviso.js");
 const av = f => { const r = W5.DHS_BANCOMES._avisoDeHoy(new Date(f + "T12:00")); return r ? r.periodo.id + "/" + r.n : "-"; };
-prueba("antes del 1/1/2027 no avisa", () => { igual(av("2026-12-10"), "-"); igual(av("2026-12-15"), "-"); });
+prueba("antes del 15/12/2026 no avisa", () => { igual(av("2026-12-10"), "-"); igual(av("2026-12-14"), "-"); igual(av("2026-12-01"), "-"); });
+prueba("15/12/2026 (martes): 1.ª quincena de diciembre 15, 16, 17", () => { igual(av("2026-12-15"), "2026-12-A/0"); igual(av("2026-12-16"), "2026-12-A/1"); igual(av("2026-12-17"), "2026-12-A/2"); igual(av("2026-12-18"), "-"); });
 prueba("1/1/2027 (viernes): 2.ª quincena de diciembre, verde · lunes 4 amarillo · martes 5 rojo · miércoles 6 nada", () => {
   igual(av("2027-01-01"), "2026-12-B/0"); igual(av("2027-01-02"), "-"); igual(av("2027-01-04"), "2026-12-B/1"); igual(av("2027-01-05"), "2026-12-B/2"); igual(av("2027-01-06"), "-"); });
 prueba("15/1/2027 (viernes): 1.ª quincena de enero 15, 18, 19", () => { igual(av("2027-01-15"), "2027-01-A/0"); igual(av("2027-01-18"), "2027-01-A/1"); igual(av("2027-01-19"), "2027-01-A/2"); });

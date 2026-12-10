@@ -4,12 +4,12 @@
 //   · a partir del día 15 se pide la 1.ª quincena del mes (del 1 al 14)
 // Cada aviso dura 3 días laborables seguidos (si el 1 o el 15 cae en fin de semana, empieza el lunes):
 //   1.º verde · 2.º amarillo · 3.º rojo. NUNCA bloquea: se cierra con «Ahora no». Fuera de esos 3 días no sale.
-// Empieza el 1 de enero de 2027. Solo a Joel (cuenta de la oficina) y solo si falta algo de esa quincena.
+// Empieza el 15 de diciembre de 2026. Solo a Joel (cuenta de la oficina) y solo si falta algo de esa quincena.
 // En cuanto están los dos archivos, la app hace sola la conciliación (js/conciliacion.js) y enseña el resultado.
 // Los archivos van por el puente al Drive de DHS («DHS Banco/AAAA-MM-A» o «-B»).
 (function(){
   const QUIEN = ["dhsvideoporters@gmail.com"];        // Joel (cuenta de la oficina)
-  const DESDE = "2027-01-01";
+  const DESDE = "2026-12-15";
   const D = () => window.DHS;
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
