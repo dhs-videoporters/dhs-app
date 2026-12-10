@@ -143,16 +143,21 @@
   async function descargar(f){ const a = document.createElement("a"); a.href = URL.createObjectURL(await pdf(f)); a.download = nombrePdf(f); document.body.appendChild(a); a.click(); a.remove(); }
 
   // ---------- Emitir (número correlativo dentro de una transacción) ----------
+  // Numeración (Ángel 10/12/2026): las facturas siguen la serie de Contasimple sin saltos, con su mismo formato AAAA-NNNN.
+  // La última de Contasimple en 2026 fue la 2026-0230, así que la app sigue con la 2026-0231. Desde 2027, 2027-0001.
+  // (La F-2026-0001, emitida antes del cambio, queda como serie aparte.) Rectificativas: serie propia R-AAAA-NNNN.
+  const BASE_FACT = {2026: 230};
+  const numeroFact = (serie, anyo, n) => serie === "R" ? "R-" + anyo + "-" + String(n).padStart(4, "0") : anyo + "-" + String((BASE_FACT[anyo] || 0) + n).padStart(4, "0");
   async function emitir(datos){
     const {db, S} = D(), yo = S.usuario.email.toLowerCase();
-    const anyo = datos.fecha.slice(0, 4), serie = datos.serie || "F", cId = "fact-" + serie + "-" + anyo;
+    const anyo = datos.fecha.slice(0, 4), serie = datos.serie || "F", cId = (serie === "R" ? "fact-R-" : "fact-N-") + anyo;
     return db.runTransaction(async tx => {
       const cRef = db.collection("dhs_contadores").doc(cId), c = await tx.get(cRef);
       const n = c.exists ? c.data().valor + 1 : 1;
       // Correlativo también en fechas: no puede ir con fecha anterior a la de la factura anterior de la serie
-      if(n > 1){ const prev = await tx.get(db.collection(COL).doc(serie + "-" + anyo + "-" + String(n - 1).padStart(4, "0")));
+      if(n > 1){ const prev = await tx.get(db.collection(COL).doc(numeroFact(serie, anyo, n - 1)));
         if(prev.exists && prev.data().fecha > datos.fecha) throw new Error("La factura anterior (" + prev.data().numero + ") tiene fecha " + fch(prev.data().fecha) + ": esta no puede ir con una fecha anterior."); }
-      const numero = serie + "-" + anyo + "-" + String(n).padStart(4, "0");
+      const numero = numeroFact(serie, anyo, n);
       const fRef = db.collection(COL).doc(numero);
       if((await tx.get(fRef)).exists) throw new Error("El número " + numero + " ya existe. Vuelve a intentarlo.");
       if(c.exists) tx.update(cRef, {valor:n}); else tx.set(cRef, {valor:1});
@@ -331,5 +336,5 @@
     };
   }
 
-  window.DHS_FACT = {vista, editor, totales, pdf, descargar};
+  window.DHS_FACT = {vista, editor, totales, pdf, descargar, _numeroFact: numeroFact};
 })();

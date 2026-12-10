@@ -47,9 +47,9 @@
   const puedeVerPres = () => D().S.puede("precios","editar") || D().S.puede("cobros","ver");
 
   // ---------- Presupuestos propios (10/12/2026): ya no se crean en Contasimple ----------
-  // Numeración: sigue la serie P-AAAA-#### de Contasimple. En 2026 el último hecho allí fue el 0417 y alguno se hizo directamente
-  // en Contasimple, así que los propios empiezan en el 0421. Desde 2027, del 0001. El contador va en dhs_contadores/pres-AAAA.
-  const BASE_PRES = {2026: 420};
+  // Numeración: sigue la serie P-AAAA-#### de Contasimple sin saltos. El 10/12/2026 Contasimple iba a dar el P-2026-0418,
+  // así que el primero de la app es ese. Desde 2027, del 0001. El contador va en dhs_contadores/pres-AAAA.
+  const BASE_PRES = {2026: 417};
   async function numeroPresupuesto(db, anyo){
     const cRef = db.collection("dhs_contadores").doc("pres-" + anyo);
     return db.runTransaction(async tx => {

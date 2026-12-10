@@ -94,6 +94,9 @@ prueba("totales con IVA 21 %, descuento y redondeo", () => {
   igual(T.base, 110.2); igual(T.cuota, 23.14); igual(T.total, 133.34);
 });
 
+prueba("numeración de facturas: sigue a Contasimple (2026-0231) y en 2027 empieza en 2027-0001", () => {
+  igual(W4.DHS_FACT._numeroFact("F", "2026", 1), "2026-0231"); igual(W4.DHS_FACT._numeroFact("F", "2027", 1), "2027-0001"); igual(W4.DHS_FACT._numeroFact("R", "2026", 1), "R-2026-0001"); });
+
 console.log("7) Aviso del banco por quincenas");
 const W5 = cargar("banco-aviso.js");
 const av = f => { const r = W5.DHS_BANCOMES._avisoDeHoy(new Date(f + "T12:00")); return r ? r.periodo.id + "/" + r.n : "-"; };

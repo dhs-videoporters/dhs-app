@@ -12,3 +12,10 @@ PUENTE.enviarPdf = function (d, u) {
     replyTo: 'dhsvideoporters@gmail.com', attachments: [pdf] });
   return { enviado: true };
 };
+
+// Siguiente número de presupuesto que daría Contasimple (SOLO LECTURA), para seguir la misma serie en la app (10/12/2026).
+PUENTE.siguientePresupuestoCS = function (d, u) {
+  exige_(u, 'precios', 'editar');
+  const tk = csToken_(), f = formatoPresupuesto_(tk);
+  return { numero: numero_(cs_(tk, 'get', '/accounting/estimates/nextEstimateNumber/' + f.id)) };
+};
