@@ -1,45 +1,76 @@
-// Aviso mensual del banco + conciliación automática (Ángel 09/12/2026).
-// Cada vez que Joel abre la app, si faltan los 2 archivos del banco del mes anterior (extracto y remesas), sale la ventana:
-//   días 1-3 verde · 4-7 amarillo · 8-10 rojo y YA NO SE PUEDE CERRAR (no se puede trabajar sin subirlos)
-//   a partir del 11, si siguen sin estar, la app sigue bloqueada hasta que se suban.
-// En cuanto están los dos, la app hace sola la conciliación bancaria (js/conciliacion.js) y enseña el resultado.
-// Los archivos van por el puente al Drive de DHS («DHS Banco/AAAA-MM»).
+// Aviso del banco + conciliación automática (Ángel 09/12/2026; cambiado el 10/12/2026).
+// Sabadell solo deja sacar 30 días de extracto, así que va por QUINCENAS (2 veces al mes):
+//   · a partir del día 1 se pide la 2.ª quincena del mes anterior (del 15 al último día)
+//   · a partir del día 15 se pide la 1.ª quincena del mes (del 1 al 14)
+// Cada aviso dura 3 días laborables seguidos (si el 1 o el 15 cae en fin de semana, empieza el lunes):
+//   1.º verde · 2.º amarillo · 3.º rojo. NUNCA bloquea: se cierra con «Ahora no». Fuera de esos 3 días no sale.
+// Empieza el 1 de enero de 2027. Solo a Joel (cuenta de la oficina) y solo si falta algo de esa quincena.
+// En cuanto están los dos archivos, la app hace sola la conciliación (js/conciliacion.js) y enseña el resultado.
+// Los archivos van por el puente al Drive de DHS («DHS Banco/AAAA-MM-A» o «-B»).
 (function(){
   const QUIEN = ["dhsvideoporters@gmail.com"];        // Joel (cuenta de la oficina)
+  const DESDE = "2027-01-01";
   const D = () => window.DHS;
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-  const mesDe = d => ({id: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"), nombre: MESES[d.getMonth()] + " " + d.getFullYear(), corto: MESES[d.getMonth()], desde: d});
-  const mesAnterior = hoy => mesDe(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1));
+  const ymd = d => d.toLocaleDateString("sv-SE");
   const aBase64 = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => ko(r.error); r.readAsDataURL(f); });
 
-  function nivel(dia){
-    // Días 1-7 se puede dejar para luego, pero hay que esperar 5 segundos por cada día del mes (día 1: 5 s, día 7: 35 s).
-    if(dia <= 3)  return {color:"verde",    bloquea:false, espera:5 * dia, txt:`Tienes hasta el día 10. Cada día que pase tendrás que esperar más para cerrar esta ventana: súbelos y te lo quitas de encima.`};
-    if(dia <= 7)  return {color:"amarillo", bloquea:false, espera:5 * dia, txt:`Quedan ${10 - dia} días: <b>el día 8 la app ya no te dejará trabajar sin subirlos.</b>`};
-    if(dia <= 9)  return {color:"rojo",     bloquea:true,  txt:`<b>Ya no se puede seguir sin subirlos.</b> Si el día 10 no están, la app se queda bloqueada hasta que los subas.`};
-    if(dia === 10) return {color:"rojo",    bloquea:true,  txt:`<b>Hoy es el último día.</b> Sin los archivos no se puede trabajar.`};
-    return {color:"rojo", bloquea:true, txt:`<b>Fuera de plazo (era hasta el día 10).</b> La app está bloqueada hasta que subas los archivos.`};
+  // Quincena: "AAAA-MM-A" = del 1 al 14 · "AAAA-MM-B" = del 15 al último día
+  function quincena(y, m, mitad){        // m = 0..11
+    const desde = new Date(y, m, mitad === "A" ? 1 : 15), hasta = mitad === "A" ? new Date(y, m, 14) : new Date(y, m + 1, 0);
+    const mes = MESES[m];
+    return {id: y + "-" + String(m + 1).padStart(2, "0") + "-" + mitad, desde, hasta, corto: "del " + desde.getDate() + " al " + hasta.getDate() + " de " + mes,
+      nombre: (mitad === "A" ? "1.ª" : "2.ª") + " quincena de " + mes + " " + y + " (del " + desde.getDate() + " al " + hasta.getDate() + ")"};
+  }
+  const laborable = d => d.getDay() !== 0 && d.getDay() !== 6;
+  // Los 3 días laborables del aviso que empieza el día "dia" de ese mes
+  function ventanaDias(y, m, dia){
+    const d = new Date(y, m, dia), L = [];
+    while(L.length < 3){ if(laborable(d)) L.push(ymd(d)); d.setDate(d.getDate() + 1); }
+    return L;
+  }
+  // ¿Toca aviso hoy? → {periodo, n: 0 verde | 1 amarillo | 2 rojo} o null
+  function avisoDeHoy(hoy){
+    const h = ymd(hoy); if(h < DESDE) return null;
+    const y = hoy.getFullYear(), m = hoy.getMonth();
+    let i = ventanaDias(y, m, 1).indexOf(h);
+    if(i >= 0){ const p = new Date(y, m - 1, 1); return {periodo: quincena(p.getFullYear(), p.getMonth(), "B"), n: i}; }
+    i = ventanaDias(y, m, 15).indexOf(h);
+    if(i >= 0) return {periodo: quincena(y, m, "A"), n: i};
+    return null;
+  }
+  function nivel(n){
+    return [{color:"verde",    txt:"Súbelos hoy y te lo quitas de encima."},
+            {color:"amarillo", txt:"Segundo día de aviso: mañana sale en rojo."},
+            {color:"rojo",     txt:"<b>Último día de aviso.</b> Súbelos hoy para que la conciliación de esta quincena salga a tiempo."}][n];
+  }
+  // Últimas quincenas (para elegir a mano desde Economía)
+  function ultimasQuincenas(hoy, cuantas){
+    const L = []; let y = hoy.getFullYear(), m = hoy.getMonth(), mitad = hoy.getDate() >= 15 ? "A" : "B";
+    if(mitad === "B"){ m--; if(m < 0){ m = 11; y--; } }
+    while(L.length < cuantas){ L.push(quincena(y, m, mitad)); if(mitad === "B") mitad = "A"; else { mitad = "B"; m--; if(m < 0){ m = 11; y--; } } }
+    return L;
   }
 
-  // Al entrar: solo Joel, y solo si falta algo del mes anterior.
+  // Al entrar: solo Joel, solo en los 3 días de aviso y solo si falta algo de esa quincena.
   async function avisoAlEntrar(){
     const {S} = D(); if(!S.usuario) return;
-    let prueba = false; try{ prueba = new URLSearchParams(location.search).get("banco"); }catch(e){}
+    let prueba = null; try{ prueba = new URLSearchParams(location.search).get("banco"); }catch(e){}
     if(!(QUIEN.includes(S.usuario.email.toLowerCase()) || (prueba && S.direccion))) return;
     if(!S.puede("cobros", "editar") || document.querySelector(".banco-aviso")) return;
-    const hoy = new Date(); if(prueba && /^\d+$/.test(prueba)) hoy.setDate(+prueba);   // en pruebas: ?banco=8 simula el día 8
-    const mes = mesAnterior(hoy);
-    let est; try{ est = await window.DHS_PRES.llamar("bancoEstado", {mes: mes.id}); }catch(e){ est = {extracto:[], remesas:[], completo:false, error:e.message}; }
+    const hoy = prueba && /^\d{4}-\d{2}-\d{2}$/.test(prueba) ? new Date(prueba + "T12:00") : new Date();   // en pruebas: ?banco=2027-01-04 simula ese día
+    const A = avisoDeHoy(hoy); if(!A) return;
+    let est; try{ est = await window.DHS_PRES.llamar("bancoEstado", {mes: A.periodo.id}); }catch(e){ est = {extracto:[], remesas:[], completo:false, error:e.message}; }
     if(est.completo) return;
-    ventana(mes, est, nivel(hoy.getDate()));
+    ventana(A.periodo, est, nivel(A.n));
   }
 
-  // Desde Economía (Ángel o Joel), cuando quieran: elegir mes, subir y conciliar. Siempre se puede cerrar.
-  async function abrir(){
-    const mes = mesAnterior(new Date());
-    let est; try{ est = await window.DHS_PRES.llamar("bancoEstado", {mes: mes.id}); }catch(e){ est = {extracto:[], remesas:[], completo:false, error:e.message}; }
-    ventana(mes, est, {color:"neutro", bloquea:false, txt:"", manual:true});
+  // Desde Economía (Ángel o Joel), cuando quieran: elegir quincena, subir y conciliar.
+  async function abrir(periodo){
+    const p = periodo || ultimasQuincenas(new Date(), 1)[0];
+    let est; try{ est = await window.DHS_PRES.llamar("bancoEstado", {mes: p.id}); }catch(e){ est = {extracto:[], remesas:[], completo:false, error:e.message}; }
+    ventana(p, est, {color:"neutro", txt:"", manual:true});
   }
 
   function ventana(mes, est, N){
@@ -47,14 +78,14 @@
     const fondo = document.createElement("div"); fondo.className = "preg-fondo rec-tec banco-aviso ba-" + N.color;
     const linea = L => L && L.length ? `<span class="ba-ok">✅ Subido: ${L.map(x => esc(x.nombre)).join(", ")}</span>` : `<span class="ba-no">⏳ Falta</span>`;
     fondo.innerHTML = `<div class="preg-caja" role="dialog" aria-modal="true">
-      <div class="ba-semaforo">${N.manual ? "🏦 Banco y conciliación" : N.color === "verde" ? "🟢 A tiempo" : N.color === "amarillo" ? "🟡 Date prisa" : "🔴 Obligatorio"}</div>
-      <h3>${N.manual ? "Conciliación bancaria" : "Aviso: sube los 2 archivos del banco de " + esc(mes.nombre)}</h3>
-      ${N.manual ? `<p>Mes: <input type="month" id="baMes" value="${mes.id}"></p>` : `<p>${N.txt}</p>`}
+      <div class="ba-semaforo">${N.manual ? "🏦 Banco y conciliación" : N.color === "verde" ? "🟢 Aviso del banco" : N.color === "amarillo" ? "🟡 Segundo aviso" : "🔴 Último aviso"}</div>
+      <h3>${N.manual ? "Conciliación bancaria" : "Aviso: sube los 2 archivos del banco de la " + esc(mes.nombre)}</h3>
+      ${N.manual ? `<p>Quincena: <select id="baMes">${ultimasQuincenas(new Date(), 8).map(q => `<option value="${q.id}" ${q.id === mes.id ? "selected" : ""}>${esc(q.nombre)}</option>`).join("")}</select></p>` : `<p>${N.txt}</p>`}
       <ol class="ba-pasos">
-        <li><b>Extracto de la cuenta</b> de todo ${esc(mes.corto)}: Sabadell › Cuentas › Movimientos › Descargar, en <b>Norma 43</b> (si no sale, en Excel).
+        <li><b>Extracto de la cuenta</b> ${esc(mes.corto)}: Sabadell › Cuentas › Movimientos › elegir esas fechas › Descargar, en <b>Norma 43</b> (si no sale, en Excel).
           <div id="baEstExt">${linea(est.extracto)}</div>
           <input type="file" id="baExt" accept=".txt,.n43,.aeb,.csv,.xls,.xlsx"></li>
-        <li><b>Remesas de recibos</b> de ${esc(mes.corto)}: Sabadell › Ficheros › Seguimiento de ficheros › en cada remesa ⋮ › <b>Descargar</b>. Puedes elegir varios archivos a la vez o un ZIP (RAR no).
+        <li><b>Remesas de recibos</b> cobradas ${esc(mes.corto)}: Sabadell › Ficheros › Seguimiento de ficheros › en cada remesa ⋮ › <b>Descargar</b>. Puedes elegir varios archivos a la vez o un ZIP (RAR no).
           <div id="baEstRem">${linea(est.remesas)}</div>
           <input type="file" id="baRem" multiple accept=".txt,.xml,.zip,.c19,.q19"></li>
       </ol>
@@ -63,13 +94,13 @@
       <div id="baRes"></div>
       <div class="preg-bot"><button class="btn" id="baSubir">⬆️ Subir${est.completo ? "" : " y conciliar"}</button>
         ${est.completo ? `<button class="btn sec" id="baConc">🔄 Conciliar</button>` : ""}
-        ${N.bloquea ? "" : `<button class="btn sec" id="baLuego">${N.manual ? "Cerrar" : "Ahora no"}</button>`}</div></div>`;
+        <button class="btn sec" id="baLuego">${N.manual ? "Cerrar" : "Ahora no"}</button></div></div>`;
     document.body.appendChild(fondo);
     const $ = s => fondo.querySelector(s), msg = t => $("#baMsg").textContent = t;
-    const mesSel = () => { const v = $("#baMes") && $("#baMes").value; if(!v) return mes; const [y, m] = v.split("-").map(Number); return mesDe(new Date(y, m - 1, 1)); };
+    const mesSel = () => { const v = $("#baMes") && $("#baMes").value; if(!v) return mes; const [y, m, mi] = v.split("-"); return quincena(+y, +m - 1, mi); };
     if($("#baLuego")){
       const b = $("#baLuego"); b.onclick = () => fondo.remove();
-      let quedan = N.espera || 0;
+      let quedan = 0;   // sin espera: es solo un aviso (10/12/2026)
       if(quedan > 0){ b.disabled = true; const txt = b.textContent;
         const t = setInterval(() => { if(!document.body.contains(b)) return clearInterval(t);
           b.textContent = quedan > 0 ? txt + " (" + quedan + ")" : txt; if(quedan-- <= 0){ b.disabled = false; clearInterval(t); } }, 1000);
@@ -101,7 +132,7 @@
     caja.innerHTML = `<div class="ba-semaforo">🏦 Conciliación bancaria</div><h3>Conciliando ${esc(mes.nombre)}…</h3><p class="vacio" id="baProg">Empezando…</p>`;
     try{
       const R = await window.DHS_CONC.hacer(mes.id, t => { const p = caja.querySelector("#baProg"); if(p) p.textContent = t; });
-      caja.innerHTML = `<div class="ba-semaforo">✅ Archivos subidos${N.manual ? "" : " · ya no te lo pedirá hasta el mes que viene"}</div><div id="baRes"></div>
+      caja.innerHTML = `<div class="ba-semaforo">✅ Archivos subidos${N.manual ? "" : " · ya no te lo pedirá hasta la próxima quincena"}</div><div id="baRes"></div>
         <div class="preg-bot"><button class="btn sec" id="baXls">⬇️ Excel</button><button class="btn" id="baFin">Cerrar</button></div>`;
       window.DHS_CONC.pintar(caja.querySelector("#baRes"), R);
       caja.querySelector("#baXls").onclick = () => window.DHS_CONC.descargar(R);
@@ -111,5 +142,5 @@
     caja.querySelector("#baFin").onclick = () => fondo.remove();
   }
 
-  window.DHS_BANCOMES = { avisoAlEntrar, abrir };
+  window.DHS_BANCOMES = { avisoAlEntrar, abrir, _avisoDeHoy: avisoDeHoy, _quincena: quincena };
 })();

@@ -11,7 +11,7 @@ const BANCO_LECTOR_ = 'angelherrera@corident.es';
 const BANCO_TIPOS_ = { extracto: 'EXTRACTO', remesas: 'REMESAS' };
 
 function bancoCarpeta_(mes, crear) {
-  if (!/^\d{4}-\d{2}$/.test(String(mes || ''))) throw new Error('Mes no válido.');
+  if (!/^\d{4}-\d{2}(-[AB])?$/.test(String(mes || ''))) throw new Error('Mes no válido.');
   const nombreRaiz = ENT_ === ENTORNOS_.oficial ? 'DHS Banco' : 'DHS Banco (pruebas)';
   let it = DriveApp.getRootFolder().getFoldersByName(nombreRaiz), raiz;
   if (it.hasNext()) raiz = it.next();

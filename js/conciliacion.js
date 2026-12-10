@@ -74,7 +74,7 @@
 
   // ---------- Conciliar ----------
   function conciliar(mes, rems, recs, movs, facturas){
-    const [y, mo] = mes.split("-").map(Number), fin = new Date(y, mo, 0), av = [];
+    const [y, mo, mitad] = mes.split("-"), fin = mitad === "A" ? new Date(+y, +mo - 1, 14) : new Date(+y, +mo, 0), av = [];   // "AAAA-MM-A" = 1-14 · "-B" o sin letra = hasta fin de mes
     const aviso = (tipo, quien, importe, que, grave) => av.push({tipo, quien, importe, que, grave: !!grave});
     if(!movs.length) aviso("Extracto", "", null, "No se ha podido leer el extracto: sin él no se ven abonos ni devoluciones.", true);
     if(!facturas.length) aviso("Facturas", "", null, "No hay facturas para cruzar.", true);
