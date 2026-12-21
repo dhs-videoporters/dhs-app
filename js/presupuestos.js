@@ -892,5 +892,5 @@
     pinta();
   }
 
-  window.DHS_PRES = { llamar, vistaCatalogo, pestana, puedeVerPres, vistaGeneral };
+  window.DHS_PRES = { llamar, vistaCatalogo, pestana, puedeVerPres, vistaGeneral, catalogo };
 })();

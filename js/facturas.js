@@ -182,7 +182,11 @@
     const ibanDe = async k => { try{ const d = await db.collection("dhs_bancos").doc(k).get(); return d.exists && d.data().iban ? d.data().iban : null; }catch(e){ return null; } };
     if(comunidadId) iban = await ibanDe(comunidadId);
     let forma = pre.forma || (iban ? "domiciliado" : "transferencia");
-    const fila = (l, i) => `<tr data-i="${i}"><td><input class="fl-c" value="${esc(l.concepto)}" placeholder="Concepto"></td>
+    // Catálogo (Ángel 21/12/2026): al escribir el concepto salen los productos que coinciden y al elegir uno pone su precio e IVA
+    let CAT = {}; try{ CAT = window.DHS_PRES && window.DHS_PRES.catalogo ? await window.DHS_PRES.catalogo() : {}; }catch(e){}
+    const sinAc = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const CATL = Object.entries(CAT).filter(([k, p]) => p.activo !== false && p.nombre);
+    const fila = (l, i) => `<tr data-i="${i}"><td style="position:relative"><input class="fl-c" value="${esc(l.concepto)}" placeholder="Concepto (escribe para buscar en el catálogo)" autocomplete="off"><div class="res-local oculto fl-res" style="position:absolute;left:0;top:100%;min-width:320px"></div></td>
       <td><input class="fl-q" inputmode="decimal" value="${esc(String(l.cantidad).replace(".", ","))}" style="width:60px"></td>
       <td><input class="fl-p" inputmode="decimal" value="${esc(String(l.precio).replace(".", ","))}" style="width:90px"></td>
       <td><input class="fl-d" inputmode="decimal" value="${esc(String(l.descuento || "").replace(".", ","))}" style="width:50px" placeholder="0"></td>
@@ -220,7 +224,22 @@
     const recalc = () => { leer(); el.querySelectorAll("#fvLin tr").forEach((tr, i) => { const l = lineas[i]; tr.querySelector(".fl-t").textContent = eur(l.cantidad * l.precio * (1 - l.descuento/100)); });
       const T = totales(lineas); q("#fvTot").innerHTML = `Base ${eur(T.base)} · ${T.ivas.map(x => "IVA " + x.tipo + "% " + eur(x.cuota)).join(" · ")} · <b>Total ${eur(T.total)}</b>`; };
     const enlazar = () => { el.querySelectorAll("#fvLin input, #fvLin select").forEach(i => i.oninput = i.onchange = recalc);
-      el.querySelectorAll(".fl-x").forEach(b => b.onclick = () => { b.closest("tr").remove(); recalc(); }); };
+      el.querySelectorAll(".fl-x").forEach(b => b.onclick = () => { b.closest("tr").remove(); recalc(); });
+      el.querySelectorAll("#fvLin .fl-c").forEach(inp => {
+        const tr = inp.closest("tr"), res = tr.querySelector(".fl-res");
+        inp.oninput = () => { recalc();
+          const qq = sinAc(inp.value.trim()); if(qq.length < 2 || !CATL.length){ res.classList.add("oculto"); return; }
+          const L = CATL.filter(([k, p]) => sinAc(p.nombre + " " + (p.descripcion || "")).includes(qq)).slice(0, 12);
+          if(!L.length){ res.classList.add("oculto"); return; }
+          res.innerHTML = L.map(([k, p]) => `<div class="r-item" data-k="${esc(k)}"><b>${esc(p.nombre)}</b><span>${eur(p.precio)}${p.grupo ? " · " + esc(p.grupo) : ""}</span></div>`).join("");
+          res.classList.remove("oculto");
+          res.querySelectorAll(".r-item").forEach(d => d.onmousedown = e => { e.preventDefault(); const p = CAT[d.dataset.k];
+            inp.value = p.nombre; tr.querySelector(".fl-p").value = String(p.precio ?? 0).replace(".", ",");
+            const iv = [21, 10, 4, 0].includes(Number(p.iva)) ? Number(p.iva) : 21; tr.querySelector(".fl-i").value = String(iv);
+            res.classList.add("oculto"); recalc(); tr.querySelector(".fl-q").focus(); });
+        };
+        inp.onblur = () => setTimeout(() => res.classList.add("oculto"), 150);
+      }); };
     q("#fvMas").onclick = () => { leer(); lineas.push({concepto:"", cantidad:1, precio:0, descuento:0, iva:21}); q("#fvLin").innerHTML = lineas.map(fila).join(""); enlazar(); recalc(); };
     const pintaIban = () => { const fo = q("#fvForma").value;
       q("#fvIban").textContent = fo === "domiciliado" ? (iban ? "Se cargará en la cuenta del cliente …" + iban.slice(-4) : "⚠️ Este cliente no tiene cuenta guardada: ponla en su ficha o elige otra forma de pago.")
