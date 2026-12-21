@@ -186,7 +186,7 @@
     let CAT = {}; try{ CAT = window.DHS_PRES && window.DHS_PRES.catalogo ? await window.DHS_PRES.catalogo() : {}; }catch(e){}
     const sinAc = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const CATL = Object.entries(CAT).filter(([k, p]) => p.activo !== false && p.nombre);
-    const fila = (l, i) => `<tr data-i="${i}"><td style="position:relative"><input class="fl-c" value="${esc(l.concepto)}" placeholder="Concepto (escribe para buscar en el catálogo)" autocomplete="off"><div class="res-local oculto fl-res" style="position:absolute;left:0;top:100%;min-width:320px"></div></td>
+    const fila = (l, i) => `<tr data-i="${i}"><td style="position:relative"><input class="fl-c" value="${esc(l.concepto)}" placeholder="Concepto (escribe para buscar en el catálogo)" autocomplete="off"><div class="res-local oculto fl-res"></div></td>
       <td><input class="fl-q" inputmode="decimal" value="${esc(String(l.cantidad).replace(".", ","))}" style="width:60px"></td>
       <td><input class="fl-p" inputmode="decimal" value="${esc(String(l.precio).replace(".", ","))}" style="width:90px"></td>
       <td><input class="fl-d" inputmode="decimal" value="${esc(String(l.descuento || "").replace(".", ","))}" style="width:50px" placeholder="0"></td>
@@ -232,6 +232,9 @@
           const L = CATL.filter(([k, p]) => sinAc(p.nombre + " " + (p.descripcion || "")).includes(qq)).slice(0, 12);
           if(!L.length){ res.classList.add("oculto"); return; }
           res.innerHTML = L.map(([k, p]) => `<div class="r-item" data-k="${esc(k)}"><b>${esc(p.nombre)}</b><span>${eur(p.precio)}${p.grupo ? " · " + esc(p.grupo) : ""}</span></div>`).join("");
+          // flotando sobre la página (dentro de la tabla con scroll quedaría recortada)
+          const rc = inp.getBoundingClientRect();
+          Object.assign(res.style, {position:"fixed", left:rc.left + "px", top:(rc.bottom + 2) + "px", width:Math.max(rc.width, 340) + "px", zIndex:1000, marginTop:"0"});
           res.classList.remove("oculto");
           res.querySelectorAll(".r-item").forEach(d => d.onmousedown = e => { e.preventDefault(); const p = CAT[d.dataset.k];
             inp.value = p.nombre; tr.querySelector(".fl-p").value = String(p.precio ?? 0).replace(".", ",");
