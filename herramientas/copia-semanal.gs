@@ -24,40 +24,22 @@ function instalar() {
 }
 
 /** Hace la copia completa (de toda la base oficial: app, cámaras y cobros). Se ejecuta sola de lunes a viernes.
+ *  27/12: aún más rápida: TODA la base se lee con una sola consulta paginada de 1000 en 1000 (antes se preguntaba
+ *  documento a documento si tenía subcolecciones y, al crecer la base, pasaba de los 6 minutos: fallos del 17/12 y 26/12).
  *  31/10: rápida (las subcolecciones se piden de 50 en 50 a la vez; antes era una petición por documento y pasaba de los 6 minutos de Google)
  *  y PRIMERO la copia, DESPUÉS las facturas de proveedores, solo si sobra tiempo. */
 function copiaSemanal() {
   const inicio = Date.now();
   try {
     const copia = { app: 'dhs-app', entorno: ENTORNO, fecha: new Date().toISOString(), por: 'copia automática (diaria)', datos: {} };
-    let total = 0;
-    const rutas = [];   // [col, id] de cada documento
-    listarColecciones_('').forEach(col => {
-      copia.datos[col] = {};
-      listarDocs_(col).forEach(doc => {
-        const id = doc.name.split('/').pop();
-        copia.datos[col][id] = { datos: aJSON_(doc.fields || {}) };
-        rutas.push([col, id]); total++;
-      });
-    });
-    // ¿Qué documentos tienen subcolecciones? (de 50 en 50 a la vez)
-    const conSub = [];
-    pedirVarios_(rutas.map(([col, id]) => ({ url: BASE + '/' + col + '/' + id + ':listCollectionIds', method: 'post', payload: JSON.stringify({ pageSize: 100 }) })))
-      .forEach((r, i) => (r.collectionIds || []).forEach(sub => conSub.push([rutas[i][0], rutas[i][1], sub])));
-    // Documentos de cada subcolección (también de 50 en 50; si alguna tiene más de 300, se sigue pidiendo aparte)
-    pedirVarios_(conSub.map(([col, id, sub]) => ({ url: BASE + '/' + col + '/' + id + '/' + sub + '?pageSize=300' })))
-      .forEach((r, i) => {
-        const [col, id, sub] = conSub[i], dest = copia.datos[col][id][sub] = {};
-        let docs = r.documents || [];
-        if (r.nextPageToken) docs = listarDocs_(col + '/' + id + '/' + sub);
-        docs.forEach(s => dest[s.name.split('/').pop()] = aJSON_(s.fields || {}));
-      });
+    const r = leerTodo_(copia.datos);
+    const total = r.total;
     const carpeta = carpeta_();
     const nombre = 'dhs-app-' + (ENTORNO === 'pruebas' ? 'PRUEBAS-' : '') + 'copia-' + copia.fecha.slice(0, 10) + '.json';
     carpeta.createFile(nombre, JSON.stringify(copia), 'application/json');
     limpiar_(carpeta);
     apuntarEnRegistro_(total);
-    Logger.log('Copia hecha: ' + nombre + ' (' + total + ' documentos, ' + Math.round((Date.now() - inicio) / 1000) + ' s)');
+    Logger.log('Copia hecha: ' + nombre + ' (' + total + ' documentos + ' + r.sub + ' de subcolecciones, ' + Math.round((Date.now() - inicio) / 1000) + ' s)');
   } catch (e) {
     MailApp.sendEmail(AVISAR_A, '⚠ DHS App: ha fallado la copia de seguridad de hoy',
       'No se ha podido hacer la copia automática de ' + PROYECTO + '.\n\nError: ' + e + '\n\nHaz una copia manual desde la app (Ajustes › Copias) y avisa a Claude.');
@@ -68,6 +50,53 @@ function copiaSemanal() {
     if (typeof leerFacturasProveedores_ === 'function')
       for (let i = 0; i < 5 && Date.now() - inicio < 3.5 * 60 * 1000; i++) { const r = leerFacturasProveedores_(PROYECTO); if (!r.quedan || !r.leidas) break; }
   } catch (e) { Logger.log('Proveedores: ' + e); }
+}
+
+/** Lee TODA la base (colecciones y subcolecciones) con una consulta sin colección ("kindless"), de 1000 en 1000 por orden de nombre.
+ *  Rellena destino con el mismo formato de siempre: destino[col][id] = { datos, [sub]: { idSub: campos } }. */
+function leerTodo_(destino) {
+  const raiz = 'projects/' + PROYECTO + '/databases/(default)/documents/';
+  const todos = [];
+  let ultimo = null;
+  for (let vuelta = 0; vuelta < 500; vuelta++) {
+    const q = { from: [{ allDescendants: true }], orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }], limit: 1000 };
+    if (ultimo) q.startAt = { values: [{ referenceValue: ultimo }], before: false };
+    const filas = pedir_(BASE + ':runQuery', { method: 'post', payload: JSON.stringify({ structuredQuery: q }) });
+    const docs = (Array.isArray(filas) ? filas : [filas]).filter(f => f.document).map(f => f.document);
+    docs.forEach(d => todos.push(d));
+    if (docs.length < 1000) break;
+    ultimo = docs[docs.length - 1].name;
+  }
+  // Primero los documentos de primer nivel, después los de las subcolecciones (así el padre ya existe)
+  const partes = d => d.name.slice(raiz.length).split('/');
+  let total = 0, sub = 0, sueltos = 0;
+  todos.forEach(d => { const p = partes(d); if (p.length === 2) { (destino[p[0]] = destino[p[0]] || {})[p[1]] = { datos: aJSON_(d.fields || {}) }; total++; } });
+  todos.forEach(d => {
+    const p = partes(d);
+    if (p.length !== 4) { if (p.length > 4) sueltos++; return; }
+    const padre = destino[p[0]] && destino[p[0]][p[1]];
+    if (!padre) { sueltos++; return; }                       // subcolección de un documento que no existe (como antes, no se copia)
+    (padre[p[2]] = padre[p[2]] || {})[p[3]] = aJSON_(d.fields || {}); sub++;
+  });
+  if (sueltos) Logger.log('Aviso: ' + sueltos + ' documentos sin padre o a más de 2 niveles, no copiados (igual que antes).');
+  return { total: total, sub: sub, leidos: todos.length };
+}
+
+/** PRUEBA (solo lectura): lee la base con el método nuevo y lo compara con la última copia guardada en Drive. No escribe nada. */
+function probarCopiaRapida() {
+  const t0 = Date.now(), datos = {};
+  const r = leerTodo_(datos);
+  const seg = Math.round((Date.now() - t0) / 1000);
+  const it = carpeta_().getFiles(); let ult = null;
+  while (it.hasNext()) { const f = it.next(); if (/^dhs-app-copia-/.test(f.getName()) && (!ult || f.getDateCreated() > ult.getDateCreated())) ult = f; }
+  const vieja = JSON.parse(ult.getBlob().getDataAsString()).datos;
+  const lineas = [];
+  Object.keys(Object.assign({}, vieja, datos)).sort().forEach(c => {
+    const a = Object.keys(vieja[c] || {}).length, b = Object.keys(datos[c] || {}).length;
+    const subs = o => Object.values(o || {}).reduce((n, d) => n + Object.keys(d).filter(k => k !== 'datos').reduce((m, k) => m + Object.keys(d[k]).length, 0), 0);
+    lineas.push(c + ': copia ' + ult.getName().slice(14, 24) + ' = ' + a + ' (+' + subs(vieja[c]) + ' sub) · ahora = ' + b + ' (+' + subs(datos[c]) + ' sub)');
+  });
+  Logger.log('Método nuevo: ' + r.total + ' documentos + ' + r.sub + ' de subcolecciones en ' + seg + ' s\n' + lineas.join('\n'));
 }
 
 /** Muchas peticiones a Firestore a la vez (de 50 en 50). Devuelve las respuestas en el mismo orden. */
